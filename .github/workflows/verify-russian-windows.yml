@@ -1,0 +1,32 @@
+name: Russian localization Windows verification
+on:
+  push:
+    branches: [russian-localization-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Russian UI tests
+        working-directory: native-rebuild
+        shell: pwsh
+        run: node --test --test-name-pattern=Russian tests/localization.test.js tests/settings-account-bridge.test.js
+      - name: Build Windows release and test localization settings
+        working-directory: native-rebuild
+        shell: cmd
+        run: |
+          chcp 65001
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          cmake --preset windows-release
+          if errorlevel 1 exit /b 1
+          cmake --build --preset windows-release --parallel 2
+          if errorlevel 1 exit /b 1
+          ctest --preset windows-release -R "lume-application-settings-(protocol|file|session|installer)-test" --no-tests=error
