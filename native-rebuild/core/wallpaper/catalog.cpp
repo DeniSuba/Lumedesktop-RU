@@ -16,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <string_view>
 
 namespace lume::wallpaper {
 namespace {
@@ -197,6 +198,103 @@ CatalogResult ParseCatalog(const std::string& json) noexcept {
         }
         return result;
     } catch (...) { return {{}, "WALLPAPER_CATALOG_INVALID"}; }
+}
+
+std::string CustomCatalogOrigin(const std::string& url) noexcept {
+    try {
+        // First version intentionally accepts simple HTTPS URLs only: no
+        // credentials, IP literals, query strings, percent-encoded paths or redirects.
+        if (url.size() > 2048 || url.rfind("https://", 0) != 0) return {};
+        const auto slash = url.find('/', 8);
+        if (slash == std::string::npos || slash == 8 || slash + 1 == url.size()) return {};
+        const auto host = Lower(url.substr(8, slash - 8));
+        if (host.size() > 253 || host.find('.') == std::string::npos ||
+            !std::any_of(host.begin(), host.end(), [](unsigned char ch) { return ch >= 'a' && ch <= 'z'; })) return {};
+        for (std::size_t start = 0;;) {
+            const auto end = host.find('.', start);
+            const auto label = host.substr(start, end - start);
+            if (label.empty() || label.size() > 63 || label.front() == '-' || label.back() == '-' ||
+                !std::all_of(label.begin(), label.end(), [](unsigned char ch) {
+                    return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-';
+                })) return {};
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+        const auto tld = host.substr(host.find_last_of('.') + 1);
+        if (tld.size() < 2 || !std::all_of(tld.begin(), tld.end(), [](unsigned char ch) {
+            return ch >= 'a' && ch <= 'z';
+        })) return {};
+        const auto suffix = [&](std::string_view value) {
+            return host == value || (host.size() > value.size() &&
+                host.compare(host.size() - value.size(), value.size(), value) == 0 &&
+                host[host.size() - value.size() - 1] == '.');
+        };
+        if (suffix("localhost") || suffix("local") || suffix("internal") || suffix("lan") ||
+            suffix("home") || suffix("lumedesktop.com") ||
+            host == "lume-12345-1444884137.cos.ap-nanjing.myqcloud.com") return {};
+        const auto path = url.substr(slash + 1);
+        if (!std::all_of(path.begin(), path.end(), [](unsigned char ch) {
+            return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == '~' || ch == '/';
+        })) return {};
+        for (std::size_t start = 0;;) {
+            const auto end = path.find('/', start);
+            const auto segment = path.substr(start, end - start);
+            if (segment.empty() || segment == "." || segment == "..") return {};
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+        return "https://" + host;
+    } catch (...) { return {}; }
+}
+
+CustomCatalogResult ParseCustomCatalog(const std::string& json, const std::string& manifestUrl) noexcept {
+    try {
+        const auto origin = CustomCatalogOrigin(manifestUrl);
+        if (origin.empty() || manifestUrl.substr(manifestUrl.find_last_of('.') + 1) != "json")
+            return {{}, "CUSTOM_CATALOG_URL"};
+        if (json.empty() || json.size() > kMaxCustomCatalogBytes) return {{}, "CUSTOM_CATALOG_SIZE"};
+        auto root = Json::parse(json, [](int depth, Json::parse_event_t, Json&) {
+            if (depth > 8) throw std::invalid_argument("custom catalog depth");
+            return true;
+        });
+        if (!root.is_object() || root.size() != 2 || !root.contains("version") ||
+            !root["version"].is_number_integer() || root["version"] != 1 ||
+            !root.contains("wallpapers") || !root["wallpapers"].is_array() || root["wallpapers"].size() > 1000)
+            return {{}, "CUSTOM_CATALOG_SCHEMA"};
+        const std::set<std::string> licenses{"CC0-1.0", "PDM-1.0", "CC-BY-4.0", "CC-BY-SA-4.0",
+            "CC-BY-3.0", "CC-BY-SA-3.0", "CC-BY-2.0", "CC-BY-SA-2.0"};
+        std::set<std::string> ids;
+        CustomCatalogResult result;
+        for (const auto& record : root["wallpapers"]) {
+            if (!record.is_object() || record.size() != 9) return {{}, "CUSTOM_CATALOG_ITEM"};
+            CustomCatalogItem entry;
+            auto& item = entry.media;
+            item.id = Text(record, "id", 96);
+            item.title = Text(record, "title", 256);
+            entry.author = Text(record, "author", 256);
+            entry.license = Text(record, "license", 32);
+            item.mediaUrl = Text(record, "mediaUrl", 2048);
+            if (!IsSafeWallpaperId(item.id) || !ids.insert(Lower(item.id)).second || item.title.empty() || entry.author.empty())
+                return {{}, "CUSTOM_CATALOG_ITEM"};
+            if (!licenses.count(entry.license)) return {{}, "CUSTOM_CATALOG_LICENSE"};
+            if (CustomCatalogOrigin(item.mediaUrl) != origin) return {{}, "CUSTOM_CATALOG_URL"};
+            const auto ext = MediaExtension(item);
+            if (ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".webp" && ext != ".mp4" && ext != ".webm")
+                return {{}, "CUSTOM_CATALOG_FORMAT"};
+            item.kind = VideoExtension(ext) ? MediaKind::Video : MediaKind::Image;
+            item.width = static_cast<std::uint32_t>(Number(record, "width", 32768));
+            item.height = static_cast<std::uint32_t>(Number(record, "height", 32768));
+            item.sizeBytes = Number(record, "sizeBytes", kMaxWallpaperBytes);
+            item.sha256 = Lower(Text(record, "sha256", 64));
+            if (!item.width || !item.height || !item.sizeBytes || item.sha256.size() != 64 ||
+                !std::all_of(item.sha256.begin(), item.sha256.end(), [](unsigned char ch) {
+                    return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+                })) return {{}, "CUSTOM_CATALOG_METADATA"};
+            result.items.push_back(std::move(entry));
+        }
+        return result;
+    } catch (...) { return {{}, "CUSTOM_CATALOG_INVALID"}; }
 }
 
 void ApplyOfficialCatalogPolicy(std::vector<CatalogItem>& items) {
