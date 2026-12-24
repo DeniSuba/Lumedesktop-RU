@@ -465,9 +465,9 @@ void CustomSourceTransfers(const std::filesystem::path& base) {
         const auto added=send(command);
         Expect(added["customSources"].size()==1,"save synthetic HTTPS source");
         command={};command.id=added["customSources"][0]["id"].get<std::string>();command.action=Action::SourceRefresh;
-        const auto loaded=send(command);
-        Expect(loaded["customCatalog"]["status"]=="ready"&&loaded["customCatalog"]["items"].size()==1&&
-            !loaded["customCatalog"]["items"][0].contains("mediaUrl")&&manifestServer.requests==1,
+        const auto actorCatalog=send(command);
+        Expect(actorCatalog["customCatalog"]["status"]=="ready"&&actorCatalog["customCatalog"]["items"].size()==1&&
+            !actorCatalog["customCatalog"]["items"][0].contains("mediaUrl")&&manifestServer.requests==1,
             "refresh through actor; no raw media URL in WebView snapshot");
         command.action=Action::SourceImport;command.itemId="unlisted";
         Expect(send(command)["error"]=="CUSTOM_CATALOG_NOT_FOUND"&&mediaServer.requests==0,
@@ -483,8 +483,8 @@ void CustomSourceTransfers(const std::filesystem::path& base) {
             "verified download reaches local library and attribution snapshot");
         const auto localId=imported["library"][0]["id"].get<std::string>();
         Expect(!session.IsOfficialId(localId),"custom import cannot be classified as official");
-        for(const auto& entry:fs::directory_iterator(root))
-            Expect(entry.path().filename().u8string().rfind("custom-source-",0)!=0,"verified staging removed after transfer");
+        for(const auto& stagingEntry:fs::directory_iterator(root))
+            Expect(stagingEntry.path().filename().u8string().rfind("custom-source-",0)!=0,"verified staging removed after transfer");
         command.action=Action::SourceRemove;command.itemId.clear();
         Expect(send(command)["customSources"].empty()&&state(session)["library"].size()==1,"source removal preserves downloaded media");
         session.Shutdown();
