@@ -111,6 +111,7 @@ struct ApplicationSettingsSession::Impl {
     std::shared_ptr<application_settings::IPreferencesFile> file;
     std::shared_ptr<application_settings::IStartupRegistration> startup;
     std::shared_ptr<application_settings::IUpdateTransport> updates;
+    bool denideskChannel = false;
     std::shared_ptr<application_settings::IUpdateInstaller> installer;
     std::wstring installDirectory;
     std::optional<application_settings::ManifestResult> available;
@@ -159,8 +160,9 @@ struct ApplicationSettingsSession::Impl {
             : windows::CreateApplicationSettingsFile(std::move(options.preferencesPath));
         startup = options.testPorts.startup ? std::move(options.testPorts.startup)
             : windows::CreateApplicationStartupRegistration(options.verification, windows::SystemStartupTaskHooks());
+        denideskChannel = !options.verification && !options.testPorts.updates;
         updates = options.testPorts.updates ? std::move(options.testPorts.updates)
-            : std::make_shared<DeniDeskManualUpdates>();
+            : denideskChannel ? windows::CreateDeniDeskUpdateTransport(false) : std::make_shared<DeniDeskManualUpdates>();
         installer = options.testPorts.installer ? std::move(options.testPorts.installer)
             : std::make_shared<DeniDeskManualUpdates>();
         auto executable = options.testPorts.executablePath.empty() ? windows::ApplicationSettingsExecutablePath()
@@ -345,7 +347,7 @@ struct ApplicationSettingsSession::Impl {
             else {
                 auto result = !response.error.empty()
                     ? application_settings::ManifestResult{{"error", {}, 0}, response.error}
-                    : application_settings::EvaluateManifest(response.body);
+                    : denideskChannel ? application_settings::EvaluateDeniDeskRelease(response.body) : application_settings::EvaluateManifest(response.body);
                 service->FinishCheck(result);
                 available = result.update.status == "available" && result.error.empty()
                     ? std::optional<application_settings::ManifestResult>(result) : std::nullopt;

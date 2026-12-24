@@ -52,7 +52,7 @@ const text={
     unavailable:'宿主未连接，设置未保存。',unsupported:'此操作暂不可用。',failure:'操作失败，请重试。',
     readError:'设置读取失败，请重试。',balancedError:'壁纸播放策略应用失败，请重试。',balancedRollback:'壁纸播放策略恢复失败，请重试。',
     performanceError:'性能设置应用失败，请重试。',performanceRollback:'性能设置恢复失败，请重试。',
-    startupRollback:'开机启动设置恢复失败，请重试。',updateDisabled:'此版本暂不支持下载或安装更新。',
+    startupRollback:'开机启动设置恢复失败，请重试。',updateDisabled:'此版本暂不支持下载或安装更新。',updateNoRelease:'DeniDesk 尚未发布更新。',
     startupConflict:'检测到其他安装目录或未知启动项，未作更改。',
     updateInvalid:'更新信息验证失败，不能安装。',updateTimeout:'检查更新超时，请重试。',updateCancelled:'已取消检查更新。',
     diagnosticDescription:'DeniDesk 会自动记录各模块的错误状态；你只需在需要时补充现象，再复制或导出诊断摘要。',
@@ -164,6 +164,7 @@ const text={
     startupRollback: "Не удалось восстановить автозапуск.",
     startupConflict: "Запись автозапуска относится к другой установке или не распознана. Она не изменена.",
     updateDisabled: "Обновления DeniDesk устанавливаются только из репозитория форка. Автообновление оригинальной программы отключено.",
+    updateNoRelease: "В собственном канале DeniDesk пока нет опубликованного выпуска.",
     updateInvalid: "Обновление не прошло проверку. Установка невозможна.",
     updateTimeout: "Время проверки обновлений истекло. Повторите попытку.",
     updateCancelled: "Проверка обновлений отменена.",
@@ -235,7 +236,7 @@ const text={
     balancedRollback:'Could not restore the wallpaper playback policy.',performanceError:'Could not apply the performance settings.',
     performanceRollback:'Could not restore the performance settings.',startupRollback:'Could not restore the startup setting.',
     startupConflict:'A startup entry belongs to another installation or is unrecognized. It has not been changed.',
-    updateDisabled:'Downloading and installing updates is not supported in this version.',
+    updateDisabled:'Downloading and installing updates is not supported in this version.',updateNoRelease:'No DeniDesk release has been published yet.',
     updateInvalid:'Update verification failed. The update cannot be installed.',updateTimeout:'The update check timed out. Please try again.',
     updateCancelled:'Update check cancelled.',
     diagnosticDescription:'DeniDesk records module health and error states automatically. Add a note only if you want, then copy or export the redacted summary.',
@@ -264,7 +265,7 @@ const errorKeys={
   'autostart-conflict':'startupConflict',
   'startup-read':'startupError','startup-write':'startupError','startup-rollback':'startupRollback',
   network:'network','update-network':'network','update-offline':'network','update-http':'network',
-  unavailable:'unavailable',unsupported:'unsupported','update-disabled':'updateDisabled','update-unavailable':'updateDisabled','update-incompatible':'incompatible',
+  unavailable:'unavailable',unsupported:'unsupported','update-disabled':'updateDisabled','update-no-release':'updateNoRelease','update-unavailable':'updateDisabled','update-incompatible':'incompatible',
   'update-manifest':'updateInvalid','update-version':'updateInvalid','update-verification':'updateInvalid','update-tls':'updateInvalid',
   'update-response':'updateInvalid','update-too-large':'updateInvalid','update-redirect':'updateInvalid',
   'update-timeout':'updateTimeout','update-cancelled':'updateCancelled',
@@ -368,7 +369,7 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     </div>
     <div class="application-settings__panel application-settings__about" data-settings-panel="about" hidden>
     <div class="application-settings__brand"><div class="application-settings__logo">${LUME_LOGO}</div><div class="application-settings__brand-name">DeniDesk</div>
-    <div class="application-settings__version"><span data-settings-text="version"></span> 1.1.7 · Preview</div>
+    <div class="application-settings__version"><span data-settings-text="version"></span> 0.1.0 · Preview</div>
     <div class="application-settings__update-actions">${['checkUpdate','downloadUpdate','installUpdate'].map(action=>`<button type="button" data-settings-action="${action}">${action==='checkUpdate'?REFRESH_ICON:`<span class="application-settings__glyph" aria-hidden="true">${action==='downloadUpdate'?'&#xE896;':'&#xE74E;'}</span>`}<span data-settings-text="${action}"></span></button>`).join('')}</div>
     <div data-update-status role="status" aria-live="polite"></div><progress data-update-progress max="100" hidden></progress></div>
     <div class="application-settings__copyright">DeniDesk Preview · based on LumeDesktop (AGPL-3.0) · <button type="button" class="application-settings__legal" data-settings-legal data-settings-text="agreement"></button></div><div class="application-settings__legal-text" data-settings-legal-text hidden></div></div></div>

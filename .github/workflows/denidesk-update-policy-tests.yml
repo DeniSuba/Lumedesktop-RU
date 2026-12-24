@@ -16,3 +16,21 @@ jobs:
           cd native-rebuild
           g++ -std=c++17 -Wall -Wextra -Werror -I . core/application_settings/update_policy.cpp tests/unit/application_settings_update_test.cpp -o /tmp/denidesk-update-policy
           /tmp/denidesk-update-policy
+
+  windows-session:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify native update check and unchanged injected session protocol
+        working-directory: native-rebuild
+        shell: cmd
+        run: |
+          chcp 65001
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          cmake --preset windows-release || exit /b 1
+          cmake --build --preset windows-release --target lume-application-settings-update-test lume-application-settings-session-test --parallel 2 || exit /b 1
+          ctest --preset windows-release -R "^lume-application-settings-(update|session)-test$" --no-tests=error

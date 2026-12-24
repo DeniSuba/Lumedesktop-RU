@@ -96,20 +96,21 @@ private:
 };
 class UpdateTransport final : public IUpdateTransport {
 public:
-    explicit UpdateTransport(bool verification) : verification_(verification) {}
+    explicit UpdateTransport(bool verification, bool denidesk = false) : verification_(verification), denidesk_(denidesk) {}
     ManifestResponse Fetch(const Cancellation& cancellation) override {
         if (cancellation.cancelled) return {{}, "update-cancelled"};
         if (verification_) return {{}, "update-verification"};
         try {
             const auto deadline = Clock::now() + std::chrono::seconds(15);
-            InternetHandle session(WinHttpOpen(L"LumeNative/1.1.7", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            InternetHandle session(WinHttpOpen(denidesk_ ? L"DeniDeskUpdate" : L"LumeNative/1.1.7", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
             if (!session.value || !WinHttpSetTimeouts(session.value, 5000, 5000, 5000, 5000))
                 return {{}, "update-network"};
             // No caller-supplied URLs and no redirects, even to other official hosts.
-            InternetHandle connection(WinHttpConnect(session.value, L"lumedesktop.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
+            InternetHandle connection(WinHttpConnect(session.value, denidesk_ ? L"api.github.com" : L"lumedesktop.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
             if (!connection.value) return {{}, "update-network"};
-            Request request(WinHttpOpenRequest(connection.value, L"GET", L"/updates.json", nullptr,
+            Request request(WinHttpOpenRequest(connection.value, L"GET",
+                denidesk_ ? L"/repos/DeniSuba/Lumedesktop-RU/releases/latest" : L"/updates.json", nullptr,
                 WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
             if (!request.Attach()) return {{}, "update-network"};
             DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
@@ -134,6 +135,7 @@ public:
                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
                 return {{}, "update-response"};
             if (status >= 300 && status < 400) return {{}, "update-redirect"};
+            if (denidesk_ && status == 404) return {{}, "update-no-release"};
             if (status != 200) return {{}, "update-http"};
             DWORD expected = 0;
             size = sizeof(expected);
@@ -158,6 +160,7 @@ public:
     }
 private:
     bool verification_ = false;
+    bool denidesk_ = false;
 };
 
 class Sha256 {
@@ -335,6 +338,9 @@ public:
 }
 std::shared_ptr<application_settings::IUpdateTransport> CreateApplicationUpdateTransport(bool verification) {
     return std::make_shared<UpdateTransport>(verification);
+}
+std::shared_ptr<application_settings::IUpdateTransport> CreateDeniDeskUpdateTransport(bool verification) {
+    return std::make_shared<UpdateTransport>(verification, true);
 }
 std::shared_ptr<application_settings::IUpdateInstaller> CreateApplicationUpdateInstaller(bool verification) {
     return std::make_shared<UpdateInstaller>(verification);
