@@ -15,6 +15,9 @@ struct LibraryEntry {
     std::string localPath; // Absolute UTF-8; always underneath this library root.
     bool imported = false;
     bool protectedMedia = true;
+    // Optional attribution for a downloaded, explicitly licensed custom file.
+    // Never used as a playback URL or an official catalogue identity.
+    std::string sourceUrl = {}, author = {}, license = {};
 };
 
 struct LibraryResult {
@@ -34,6 +37,8 @@ public:
     LibraryResult Load() noexcept;
     LibraryResult Save() noexcept;
     LibraryResult ImportLocal(const std::string& path, const std::atomic<bool>* cancel = nullptr) noexcept;
+    LibraryResult ImportVerifiedCustom(const std::string& path, const CustomCatalogItem& metadata,
+        const std::atomic<bool>* cancel = nullptr) noexcept;
     LibraryResult Remove(const std::string& id) noexcept;
     std::optional<LibraryEntry> Find(const std::string& id) const noexcept;
     LibraryResult ResolvePlayablePath(const std::string& id) const noexcept;
@@ -45,6 +50,8 @@ public:
     bool Recovered() const noexcept { return recovered_; }
 
 private:
+    LibraryResult Import(const std::string& path, const std::atomic<bool>* cancel,
+        const CustomCatalogItem* metadata) noexcept;
     std::string root_;
     std::vector<LibraryEntry> items_;
     ProtectedResolver protectedResolver_;
