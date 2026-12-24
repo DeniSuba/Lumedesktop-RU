@@ -1161,6 +1161,37 @@ void TestNativeStaticCallbackSource() {
     controller.Stop(display);
 }
 
+void TestSpanningGeometry() {
+    using namespace lume::platform::windows;
+    const auto left = MpvDisplay{1u,L"left",RECT{-2560,0,0,1440},false,0,true};
+    const auto right = MpvDisplay{2u,L"right",RECT{0,-300,1920,1080},true,0,true};
+    const auto span = MakeSpanningWallpaperDisplay({left,right});
+    const RECT expected{-2560,-300,1920,1440};
+    Expect(span && span->id==kSpanningWallpaperId && span->name==kSpanningWallpaperName &&
+        EqualRect(&span->bounds,&expected), "span covers both unequal and negatively positioned screens");
+    const auto single = MakeSpanningWallpaperDisplay({right});
+    Expect(single && EqualRect(&single->bounds,&right.bounds), "disconnecting one screen refits the same span target");
+    Expect(!MakeSpanningWallpaperDisplay({}), "no physical screens means no span");
+    auto collision = right;collision.id=kSpanningWallpaperId;
+    Expect(!MakeSpanningWallpaperDisplay({left,collision}), "no ambiguity with a real display id");
+}
+void TestSpanningHost() {
+    using namespace lume::platform::windows;
+    TemporaryMedia files;
+    VerificationWindow window;
+    Controller controller(ThisExecutable(), window.handle);
+    const auto image = WriteSplitBmp(files.root / L"span.bmp");
+    Expect(controller.Start(kSpanningWallpaperId, image.u8string()) &&
+        controller.ActiveDisplays()==std::vector<std::uint64_t>{kSpanningWallpaperId} &&
+        ChildProcesses(window.handle).empty() && CoverPixels(window.handle),
+        "spanning image uses one fitted native host");
+    Expect(controller.Start(kSpanningWallpaperId, files.media.u8string()) &&
+        controller.ActiveDisplays()==std::vector<std::uint64_t>{kSpanningWallpaperId} &&
+        ChildProcesses(window.handle).size()==1, "spanning video uses one player and one target");
+    controller.Stop(kSpanningWallpaperId);
+    Expect(controller.ActiveDisplays().empty(), "stopping span reclaims the single host");
+}
+
 void TestNativeAndPlayerSwitches() {
     TemporaryMedia files;
     VerificationWindow window;
@@ -1208,6 +1239,12 @@ int main(int argc, char** argv) {
         std::cout<<"startup presentation gate: "<<failures<<" failure(s)\n";
         return failures?1:0;
     }
+    if(arguments==std::vector<std::string>{"--span-only"}){
+        TestSpanningGeometry();TestSpanningHost();
+        return failures?1:0;
+    }
+    TestSpanningGeometry();
+    TestSpanningHost();
     TestStartupPresentationGate();
     TestUnavailableMpv();
     TestExistingFileIsNotAPlayer();

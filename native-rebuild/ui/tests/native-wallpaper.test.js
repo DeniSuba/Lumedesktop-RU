@@ -547,6 +547,27 @@ test("screen target menu matches connected screens and never cancels another wal
   assert.match(html,/>屏幕2<\/button>/);
 });
 
+test("spanning wallpaper is distinct from individual screens in Russian", () => {
+  const language=getLanguage();
+  try {
+    setLanguage("ru");
+    const spanId="18446744073709551614";
+    const screens=[display(), display({id:"2",primary:false}),
+      display({id:spanId,name:"LUME_SPANNING_DESKTOP",primary:false,width:3840,height:1080})];
+    const state=reduce(ready({catalog:[item({libraryId:"library-1"})],displays:screens}),
+      {type:"wallpaper-select",source:"official",id:"official-1"});
+    const html=wallpaperDetail(state);
+    assert.equal((html.match(/role="menuitem"/g)||[]).length,3);
+    assert.match(html,/data-wallpaper-action="apply" data-wallpaper-id="library-1" data-wallpaper-display="18446744073709551614"[^>]*>На весь рабочий стол<\/button>/);
+    assert.match(html,/>Экран 1<\/button>/);
+    assert.match(html,/>Экран 2<\/button>/);
+    const active=reduce(state,{type:"host",message:message({revision:2,catalog:[item({libraryId:"library-1"})],
+      displays:screens.map(d=>d.id===spanId?{...d,wallpaperId:"library-1",state:"playing"}:d)})});
+    assert.match(wallpaperDetail(active),/data-wallpaper-action="stop" data-wallpaper-display="18446744073709551614"[^>]*>Снять панорамные обои<\/button>/);
+    assert.match(wallpaperDetail(active),/data-wallpaper-action="apply" data-wallpaper-id="library-1" data-wallpaper-display="2"/);
+  } finally {setLanguage(language);}
+});
+
 test("protected media URLs accept the native supported extensions with the same restricted lease path", () => {
   for (const extension of ["mp4","webm","mov","m4v","mkv","avi","jpg","jpeg","png","webp","gif","bmp","avif"]) {
     const url=`http://127.0.0.1:49152/${"a".repeat(64)}/media.${extension}`;

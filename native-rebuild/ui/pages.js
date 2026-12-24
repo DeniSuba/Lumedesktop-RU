@@ -315,10 +315,12 @@ function wallpaperApplyTargets(state,item,canApply) {
   const id=item.libraryItem?.id || item.id,open=state.wallpaperPanel==="targets";
   return `<div class="wallpaper-detail-target-menu glass" id="wallpaper-target-menu" data-wallpaper-overlay="targets" role="menu" aria-label="${t("选择屏幕","Select screen")}"${open?"":" hidden"}>${state.wallpaper.displays.map((display,index)=>{
     const applied=wallpaperDisplayApplied(display,item);
-    const label=t(`屏幕${index+1}`,`Screen ${index+1}`, `Экран ${index+1}`);
+    const span=display.name==="LUME_SPANNING_DESKTOP" && display.id==="18446744073709551614";
+    const label=span?t("跨屏显示","Span all screens","На весь рабочий стол"):t(`屏幕${index+1}`,`Screen ${index+1}`, `Экран ${index+1}`);
+    const cancelLabel=span?t("取消跨屏","Remove spanning wallpaper","Снять панорамные обои"):t(`取消屏幕${index+1}`,`Unapply screen ${index+1}`, `Снять с экрана ${index+1}`);
     return `<button role="menuitem" class="${applied?"is-cancel":""}" ${applied ?
       `data-wallpaper-action="stop" data-wallpaper-display="${h(display.id)}"` :
-      `data-wallpaper-action="apply" data-wallpaper-id="${h(id)}" data-wallpaper-display="${h(display.id)}"`} title="${h(`${applied?t("取消应用","Unapply"):t("应用","Apply")} ${label}`)}"${disabled(!canApply)}>${applied?t(`取消屏幕${index+1}`,`Unapply screen ${index+1}`, `Снять с экрана ${index+1}`):label}</button>`;
+      `data-wallpaper-action="apply" data-wallpaper-id="${h(id)}" data-wallpaper-display="${h(display.id)}"`} title="${h(`${applied?t("取消应用","Unapply"):t("应用","Apply")} ${label}`)}"${disabled(!canApply)}>${applied?cancelLabel:label}</button>`;
   }).join("")}</div>`;
 }
 function wallpaperDetailControls(state) {

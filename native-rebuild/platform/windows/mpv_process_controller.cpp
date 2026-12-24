@@ -374,6 +374,21 @@ std::vector<MpvDisplay> EnumerateMpvDisplays() {
     return displays;
 }
 
+std::optional<MpvDisplay> MakeSpanningWallpaperDisplay(const std::vector<MpvDisplay>& physical) {
+    if (physical.empty() || std::any_of(physical.begin(), physical.end(), [](const auto& monitor) {
+            return monitor.id == kSpanningWallpaperId;
+        })) return {};
+    RECT bounds = physical.front().bounds;
+    for (const auto& monitor : physical) {
+        if (IsRectEmpty(&monitor.bounds)) return {};
+        bounds.left = std::min(bounds.left, monitor.bounds.left);
+        bounds.top = std::min(bounds.top, monitor.bounds.top);
+        bounds.right = std::max(bounds.right, monitor.bounds.right);
+        bounds.bottom = std::max(bounds.bottom, monitor.bounds.bottom);
+    }
+    return MpvDisplay{kSpanningWallpaperId, kSpanningWallpaperName, bounds, false, 0, true};
+}
+
 struct MpvProcessController::Impl {
     std::wstring executable;
     HWND verificationParent = nullptr;
@@ -398,8 +413,12 @@ struct MpvProcessController::Impl {
         return ownerThread == GetCurrentThreadId() || Fail("MPV_WRONG_THREAD");
     }
     std::optional<MpvDisplay> FindDisplay(std::uint64_t id) {
-        for (const auto& display : EnumerateMpvDisplays()) {
+        const auto physical = EnumerateMpvDisplays();
+        for (const auto& display : physical) {
             if (id && display.id == id) return display;
+        }
+        if (id == kSpanningWallpaperId) {
+            if (auto span = MakeSpanningWallpaperDisplay(physical)) return span;
         }
         Fail("MPV_DISPLAY_NOT_FOUND");
         return {};

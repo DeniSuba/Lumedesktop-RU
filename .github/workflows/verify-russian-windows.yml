@@ -1,7 +1,7 @@
 name: Russian localization Windows verification
 on:
   push:
-    branches: [russian-localization-build]
+    branches: [russian-localization-build, spanning-wallpaper]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,10 @@ jobs:
         working-directory: native-rebuild/ui
         shell: pwsh
         run: node --test --test-name-pattern=Russian tests/localization.test.js tests/settings-account-bridge.test.js
+      - name: Spanning wallpaper UI tests
+        working-directory: native-rebuild/ui
+        shell: pwsh
+        run: node --test --test-name-pattern='spanning|screen target menu' tests/native-wallpaper.test.js
       - name: Build Windows release and test localization settings
         working-directory: native-rebuild
         shell: cmd
@@ -29,4 +33,4 @@ jobs:
           if errorlevel 1 exit /b 1
           cmake --build --preset windows-release --parallel 2
           if errorlevel 1 exit /b 1
-          ctest --preset windows-release -R "lume-application-settings-(protocol|file|session|installer)-test" --no-tests=error
+          ctest --preset windows-release -R "lume-application-settings-(protocol|file|session|installer)-test|lume-wallpaper-span-test" --no-tests=error

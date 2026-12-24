@@ -402,14 +402,37 @@ struct WallpaperSession::Impl {
         const bool focus=performanceSettings.focusBehavior=="pause"&&ForegroundApplicationActive(&display);
         return fullscreen||focus;
     }
+    static bool IsSpan(const MpvDisplay& display) {
+        return display.id == kSpanningWallpaperId && display.name == kSpanningWallpaperName;
+    }
+    bool IsSpanTarget(std::uint64_t id) const {
+        return std::any_of(displays.begin(), displays.end(), [id](const auto& d) {
+            return id == d.id && IsSpan(d);
+        });
+    }
+    std::vector<MpvDisplay> WallpaperDisplays() const {
+        auto physical = EnumerateMpvDisplays();
+        const bool activeSpan = std::any_of(preferences.displays.begin(), preferences.displays.end(),
+            [](const auto& pref){return pref.display == kSpanningWallpaperId;});
+        if (physical.size() >= 2 || activeSpan) {
+            if (auto span = MakeSpanningWallpaperDisplay(physical)) physical.push_back(*span);
+        }
+        return physical;
+    }
     bool ShouldPause(const MpvDisplay& display){
         if(lockSuppressed.count(display.id)||Inactive()||
             (performanceSettings.batteryBehavior=="pause"&&OnBatteryPower())||
             (performanceSettings.powerSaverBehavior=="pause"&&PowerSaverActive())||
             (performanceSettings.remoteDesktopBehavior=="pause"&&RemoteDesktopActive()))return true;
-        if(performanceSettings.displayPausePolicy!="all")return PolicyPauseForDisplay(display);
+        const bool pauseAll = performanceSettings.displayPausePolicy == "all";
+        if (!pauseAll && !IsSpan(display)) return PolicyPauseForDisplay(display);
+        // Spanning playback is one player: with per-screen policy it should
+        // continue while any physical screen remains visible.
+        if (!pauseAll) return std::all_of(displays.begin(), displays.end(), [&](const auto& candidate) {
+            return IsSpan(candidate) || PolicyPauseForDisplay(candidate);
+        });
         for(const auto& candidate:displays)
-            if(PolicyPauseForDisplay(candidate))return true;
+            if(!IsSpan(candidate) && PolicyPauseForDisplay(candidate))return true;
         return false;
     }
     void ResetRecovery(std::uint64_t id,ULONGLONG now){
@@ -901,11 +924,27 @@ struct WallpaperSession::Impl {
                 if(hadPrevious&&controller->IsRunning(command.display))errors[command.display]=previousFailure;
                 ReleaseMedia();Publish();return;
             }
+            const auto selected = *pref;
+            const bool span = IsSpan(*display);
+            std::vector<std::uint64_t> replaced;
+            next.displays.erase(std::remove_if(next.displays.begin(), next.displays.end(), [&](const auto& p) {
+                if (p.display == command.display) return false;
+                if (!span && p.display != kSpanningWallpaperId) return false;
+                replaced.push_back(p.display);
+                return true;
+            }), next.displays.end());
             if(!Save(next)) {
                 if(wasLockSuppressed)lockSuppressed.insert(command.display);
                 controller->Stop(command.display);
                 for(const auto& previous:preferences.displays)if(previous.display==command.display)StartPlayback(previous);
-            }else {ApplySignInStill(*pref);}
+            }else {
+                for (const auto id : replaced) {
+                    controller->Stop(id);errors.erase(id);automaticPause.erase(id);lockSuppressed.erase(id);
+                    healthySince.erase(id);pendingGpuRefresh.erase(id);
+                }
+                if (span) RestoreSystemWallpaper();
+                else ApplySignInStill(selected);
+            }
         } else if(pref==next.displays.end()){error="WALLPAPER_NOT_PLAYING";}
         else if(command.action==Action::Stop) {
             next.displays.erase(pref);
@@ -941,9 +980,11 @@ struct WallpaperSession::Impl {
         if(!failure.empty()){error=failure;Publish();}
     }
     void SupersedePendingApply(const std::vector<std::uint64_t>& targets) {
+        const bool span = std::find(targets.begin(), targets.end(), kSpanningWallpaperId) != targets.end();
         const auto clear=[&](auto& pending) {
             pending.erase(std::remove_if(pending.begin(),pending.end(),[&](auto display) {
-                return std::find(targets.begin(),targets.end(),display)!=targets.end();
+                return span || display == kSpanningWallpaperId ||
+                    std::find(targets.begin(),targets.end(),display)!=targets.end();
             }),pending.end());
         };
         clear(pendingApplyTargets);
@@ -958,7 +999,7 @@ struct WallpaperSession::Impl {
         if(!writable){error="WALLPAPER_SAVE_FAILED";Publish();return;}
         std::vector<std::uint64_t> targets;
         for(const auto& display:displays) {
-            if(command.action==Action::ApplyAll||display.id==command.display)targets.push_back(display.id);
+            if((command.action==Action::ApplyAll&&!IsSpan(display))||display.id==command.display)targets.push_back(display.id);
         }
         if(targets.empty()){error="WALLPAPER_DISPLAY_MISSING";Publish();return;}
         if(IsDownloaded(command.id)) {
@@ -1260,7 +1301,7 @@ struct WallpaperSession::Impl {
         const auto generation=resumeGeneration.load();
         const bool resumed=generation!=observedResumeGeneration;
         observedResumeGeneration=generation;
-        auto current=EnumerateMpvDisplays();bool changed=current.size()!=displays.size();
+        auto current=WallpaperDisplays();bool changed=current.size()!=displays.size();
         if(!changed)for(std::size_t i=0;i<current.size();++i)
             if(current[i].id!=displays[i].id||!EqualRect(&current[i].bounds,&displays[i].bounds)){changed=true;break;}
         displays=std::move(current);
@@ -1483,7 +1524,9 @@ struct WallpaperSession::Impl {
         return fs::equivalent(path.parent_path(),FramesDirectory(),ec);
     }
     void ApplySignInStill(const lume::wallpaper::PlaybackPreference& pref){
-        if(options.verification)return;
+        // A span is a Lume desktop host, not a physical IDesktopWallpaper target.
+        // Leave the user's Windows wallpaper alone rather than storing a duplicate still.
+        if(options.verification||IsSpanTarget(pref.display))return;
         const auto display=std::find_if(displays.begin(),displays.end(),[&](const auto& d){return d.id==pref.display;});
         if(display==displays.end())return;
         LoadFrames();
@@ -1636,7 +1679,7 @@ struct WallpaperSession::Impl {
         loadStatus=writable?(library.Recovered()?"recovered":config.status):"failed";
         // Playback first: the saved wallpaper needs only the local library. The
         // online catalog cache (megabytes of JSON) is for the manager page.
-        displays=EnumerateMpvDisplays();desktopWaitUntil=GetTickCount64()+DesktopWaitMs;
+        displays=WallpaperDisplays();desktopWaitUntil=GetTickCount64()+DesktopWaitMs;
         MigrateLegacyDisplayPreferences();
         for(const auto& pref:preferences.displays) {
             if(stopping)break;

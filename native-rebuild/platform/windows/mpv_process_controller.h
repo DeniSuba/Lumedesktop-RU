@@ -32,6 +32,10 @@ struct MpvPlayerIdentity {
 };
 
 std::vector<MpvDisplay> EnumerateMpvDisplays();
+// A single wallpaper host covers the union of the physical monitor rectangles.
+inline constexpr std::uint64_t kSpanningWallpaperId = 18446744073709551614ull;
+inline constexpr wchar_t kSpanningWallpaperName[] = L"LUME_SPANNING_DESKTOP";
+std::optional<MpvDisplay> MakeSpanningWallpaperDisplay(const std::vector<MpvDisplay>& physical);
 
 // Lifecycle and playback methods belong to one actor thread. Its message loop
 // owns the native containers; destruction must also happen on that thread.

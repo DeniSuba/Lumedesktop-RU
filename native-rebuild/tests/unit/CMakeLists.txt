@@ -1119,6 +1119,8 @@ target_compile_features(lume-mpv-process-controller-test PRIVATE cxx_std_17)
 target_link_libraries(lume-mpv-process-controller-test PRIVATE lume-core lume-platform-windows)
 lume_enable_native_warnings(lume-mpv-process-controller-test)
 add_test(NAME lume-mpv-process-controller-test COMMAND lume-mpv-process-controller-test)
+add_test(NAME lume-wallpaper-span-test COMMAND lume-mpv-process-controller-test --span-only)
+set_tests_properties(lume-wallpaper-span-test PROPERTIES TIMEOUT 45)
 
 add_executable(lume-home-screen-model-test
   home_screen_model_test.cpp
