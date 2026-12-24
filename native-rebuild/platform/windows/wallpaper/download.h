@@ -78,6 +78,16 @@ ProtectedWriterFactory MakeProtectedWriterFactory(const std::string& libraryRoot
 using VideoCatalogReady = std::function<void(const lume::wallpaper::CatalogResult&)>;
 lume::wallpaper::CatalogResult FetchCatalog(const std::atomic<bool>& cancel,
     const CatalogFetchOptions& options = {}, const VideoCatalogReady& videosReady = {}) noexcept;
+// Custom catalogues never enter the official CDN/encrypted download path.
+// A nonempty fixture URL is accepted only for an explicitly local HTTP test.
+lume::wallpaper::CustomCatalogResult FetchCustomCatalog(const std::string& manifestUrl,
+    const std::atomic<bool>& cancel, const std::string& fixtureUrl = {}) noexcept;
+// The result is a verified new temporary file, owned by the caller. The caller
+// imports it into the local library and removes it on success or failure.
+DownloadResult DownloadCustomMedia(const std::string& manifestUrl,
+    const lume::wallpaper::CustomCatalogItem& entry, const std::string& privateDirectory,
+    const std::atomic<bool>& cancel, const std::string& fixtureUrl = {}) noexcept;
+
 DownloadResult Download(const lume::wallpaper::CatalogItem& item, const std::string& destination,
     const std::atomic<bool>& cancel, const ProgressCallback& progress = {},
     const DownloadOptions& options = {}) noexcept;
