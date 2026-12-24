@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <future>
 #include <mutex>
 #include <iostream>
@@ -344,6 +345,78 @@ void PartialCatalogs() {
             "wrong media kind cannot contaminate the independently refreshed collection");
     }
 }
+void CustomSourceTransfers(const std::filesystem::path& base) {
+    using Json = nlohmann::json;
+    const std::string source = "https://wallpapers.example.org/catalog.json";
+    // Synthetic one-pixel PNG, generated from RGB bytes (24,68,127).
+    const unsigned char png[] = {0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00,0x00,0x00,0x0d,0x49,0x48,0x44,0x52,0x00,0x00,0x00,0x01,0x00,0x00,0x00,0x01,0x08,0x02,0x00,0x00,0x00,0x90,0x77,0x53,0xde,0x00,0x00,0x00,0x0c,0x49,0x44,0x41,0x54,0x78,0x9c,0x63,0x90,0x70,0xa9,0x07,0x00,0x01,0x53,0x00,0xdc,0x71,0xf7,0xd1,0x3d,0x00,0x00,0x00,0x00,0x49,0x45,0x4e,0x44,0xae,0x42,0x60,0x82};
+    const std::string bytes(reinterpret_cast<const char*>(png), sizeof(png));
+    const Json record{{"id", "fixture"}, {"title", "Fixture"}, {"author", "Synthetic test"}, {"license", "CC0-1.0"},
+        {"mediaUrl", "https://wallpapers.example.org/media/fixture.png"}, {"width", 1}, {"height", 1},
+        {"sizeBytes", bytes.size()}, {"sha256", "9cf156c68f32bedf9d2011556acae5a0d0208405d24cd5e28371f9fbf42b6641"}};
+    const auto manifest = Json{{"version", 1}, {"wallpapers", Json::array({record})}}.dump();
+    const auto scratch = base / "custom-source-private";
+    std::filesystem::create_directory(scratch);
+    std::atomic<bool> cancel{false};
+    Server catalog({Response(manifest, 200, "application/json")});
+    const auto loaded = FetchCustomCatalog(source, cancel, catalog.Url());
+    Expect(loaded.error.empty() && loaded.items.size() == 1 && catalog.requests == 1,
+        "custom HTTP fixture is validated using declared HTTPS source origin");
+    const auto entry = loaded.items.front();
+    {
+        Server auth({"HTTP/1.1 401 Fixture\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"});
+        const auto result = FetchCustomCatalog(source, cancel, auth.Url());
+        Expect(!result.error.empty() && auth.requests == 1, "custom catalogue does not negotiate server credentials");
+    }
+    {
+        Server media({Response(bytes, 200, "image/png")});
+        const auto result = DownloadCustomMedia(source, entry, scratch.u8string(), cancel, media.Url());
+        Expect(result.ok && result.receivedBytes == sizeof(png) && media.requests == 1,
+            "verified custom PNG written as a new private local resource");
+        const auto path = std::filesystem::u8path(result.path);
+        std::ifstream file(path, std::ios::binary);
+        const std::string actual{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        Expect(path.parent_path() == scratch && path.extension() == ".png" && actual == bytes, "exact custom media bytes, not official encrypted format");
+        file.close(); std::filesystem::remove(path);
+    }
+    {
+        Server target({Response(bytes, 200, "image/png")});
+        Server redirect({"HTTP/1.1 302 Fixture\r\nLocation: " + target.Url() + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"});
+        const auto result = DownloadCustomMedia(source, entry, scratch.u8string(), cancel, redirect.Url());
+        Expect(!result.ok && result.error == "WALLPAPER_HTTP_REDIRECT" && redirect.requests == 1 && target.requests == 0,
+            "custom media redirect is never followed");
+    }
+    {
+        Server badMime({Response(bytes, 200, "text/html")});
+        Expect(DownloadCustomMedia(source, entry, scratch.u8string(), cancel, badMime.Url()).error ==
+            "WALLPAPER_CONTENT_TYPE_INVALID", "reject mistaken content MIME type");
+    }
+    {
+        auto invalid = entry; invalid.media.sha256 = std::string(64, 'a');
+        Server badHash({Response(bytes, 200, "image/png")});
+        Expect(DownloadCustomMedia(source, invalid, scratch.u8string(), cancel, badHash.Url()).error ==
+            "WALLPAPER_SHA256_MISMATCH", "custom media digest checked before publishing path");
+    }
+    {
+        auto disguised = entry; disguised.media.sizeBytes = 3; disguised.media.sha256 = Item({}).sha256;
+        Server script({Response("abc", 200, "image/png")});
+        Expect(DownloadCustomMedia(source, disguised, scratch.u8string(), cancel, script.Url()).error ==
+            "CUSTOM_DOWNLOAD_FORMAT", "matching digest cannot admit a mislabeled script as image");
+    }
+    {
+        auto wrong = entry; wrong.media.mediaUrl = "https://other.example.org/media/fixture.png";
+        Server unused({Response(bytes, 200, "image/png")});
+        Expect(!DownloadCustomMedia(source, wrong, scratch.u8string(), cancel, unused.Url()).ok && unused.requests == 0,
+            "catalog cannot route custom import to a different origin");
+    }
+    {
+        Server target({Response(manifest, 200, "application/json")});
+        Server redirect({"HTTP/1.1 302 Fixture\r\nLocation: " + target.Url() + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"});
+        Expect(FetchCustomCatalog(source, cancel, redirect.Url()).error == "WALLPAPER_HTTP_REDIRECT" && target.requests == 0,
+            "custom catalogue redirect also rejected");
+    }
+    Expect(std::filesystem::is_empty(scratch), "all unsuccessful custom transfers leave no temporary files");
+}
 void OfficialCatalogPresentation() {
     using Json = nlohmann::json;
     auto manifest = Json::parse(Manifest(true));
@@ -422,6 +495,7 @@ int main(int argc, char** argv) {
     NativeEncryptedRanges(base);
     PartialCatalogs();
     OfficialCatalogPresentation();
+    CustomSourceTransfers(base);
     Expect(std::filesystem::weakly_canonical(base).parent_path() ==
         std::filesystem::weakly_canonical(fixtureRoot), "fixture cleanup remains in explicitly owned directory");
     std::filesystem::remove_all(base);
