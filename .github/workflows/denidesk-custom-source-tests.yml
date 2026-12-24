@@ -1,0 +1,28 @@
+name: DeniDesk custom source transport tests
+on:
+  push:
+    branches: [denidesk-custom-sources]
+    paths: ['.github/workflows/denidesk-custom-source-tests.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and verify official and independent custom catalogue transfers
+        working-directory: native-rebuild
+        shell: cmd
+        run: |
+          chcp 65001
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          cmake --preset windows-release
+          if errorlevel 1 exit /b 1
+          cmake --build --preset windows-release --target lume-wallpaper-catalog-library-test lume-wallpaper-download-test --parallel 2
+          if errorlevel 1 exit /b 1
+          ctest --preset windows-release -R "^lume-wallpaper-(catalog-library|download)-test$" --no-tests=error
