@@ -94,6 +94,17 @@ Json ItemJson(const CatalogItem& item) {
     if (item.homeOrder) result["homeOrder"] = *item.homeOrder;
     return result;
 }
+bool ValidCustomMetadata(const CustomCatalogItem& entry) {
+    const auto& item = entry.media;
+    const auto origin = CustomCatalogOrigin(item.mediaUrl);
+    if (origin.empty()) return false;
+    const Json record{{"id", item.id}, {"title", item.title}, {"author", entry.author}, {"license", entry.license},
+        {"mediaUrl", item.mediaUrl}, {"width", item.width}, {"height", item.height},
+        {"sizeBytes", item.sizeBytes}, {"sha256", item.sha256}};
+    const auto validated = ParseCustomCatalog(Json{{"version", 1}, {"wallpapers", Json::array({record})}}.dump(),
+        origin + "/catalog.json");
+    return validated.error.empty() && validated.items.size() == 1 && validated.items.front().media.kind == item.kind;
+}
 bool ManifestShape(const Json& value) {
     return value.is_object() && value.contains("version") &&
         value["version"].is_number_integer() && value["version"] == 1 &&
@@ -158,6 +169,7 @@ ManifestData ReadManifest(const std::string& root, const fs::path& path) noexcep
             entry.localPath = mediaPath.u8string();
             const auto& metadata = record.at("item");
             if (!entry.imported) {
+                if (record.contains("source")) return fail("CUSTOM_LIBRARY_METADATA");
                 auto parsed = ParseCatalog(Json{{"wallpapers", Json::array({metadata})}}.dump());
                 if (!parsed.error.empty()) return fail("WALLPAPER_LIBRARY_CATALOG");
                 entry.item = std::move(parsed.items.front());
@@ -176,6 +188,18 @@ ManifestData ReadManifest(const std::string& root, const fs::path& path) noexcep
                     entry.item.title.size() > 512 || !entry.item.sizeBytes ||
                     entry.item.sizeBytes > kMaxWallpaperBytes)
                     return fail("WALLPAPER_LIBRARY_MEDIA");
+                if (record.contains("source")) {
+                    const auto& source = record.at("source");
+                    if (!source.is_object() || source.size() != 3) return fail("CUSTOM_LIBRARY_METADATA");
+                    entry.sourceUrl = source.at("url").get<std::string>();
+                    entry.author = source.at("author").get<std::string>();
+                    entry.license = source.at("license").get<std::string>();
+                    entry.item.sha256 = metadata.at("sha256").get<std::string>();
+                    auto declared = entry.item;
+                    declared.mediaUrl = entry.sourceUrl;
+                    if (!ValidCustomMetadata({declared, entry.author, entry.license}) ||
+                        MediaExtension(declared) != MediaExtension(probe)) return fail("CUSTOM_LIBRARY_METADATA");
+                }
             }
             if (!IsSafeWallpaperId(entry.item.id) || !ids.insert(Lower(entry.item.id)).second)
                 return fail("WALLPAPER_LIBRARY_ID");
@@ -226,8 +250,10 @@ LibraryResult Library::Save() noexcept {
         for (const auto& entry : items_) {
             const auto path = fs::u8path(entry.localPath);
             if (!Owned(root_, path, false)) return Error("WALLPAPER_LIBRARY_PATH");
-            records.push_back({{"item", ItemJson(entry.item)}, {"file", path.filename().u8string()},
-                {"imported", entry.imported}, {"protectedMedia", entry.protectedMedia}});
+            Json record{{"item", ItemJson(entry.item)}, {"file", path.filename().u8string()},
+                {"imported", entry.imported}, {"protectedMedia", entry.protectedMedia}};
+            if (!entry.sourceUrl.empty()) record["source"] = {{"url", entry.sourceUrl}, {"author", entry.author}, {"license", entry.license}};
+            records.push_back(std::move(record));
         }
         const auto text = Json{{"version", 1}, {"items", records}}.dump(2);
         if (text.size() > kMaxLibraryBytes) return Error("WALLPAPER_LIBRARY_SIZE");
@@ -279,6 +305,14 @@ LibraryResult Library::Save() noexcept {
 }
 
 LibraryResult Library::ImportLocal(const std::string& value, const std::atomic<bool>* cancel) noexcept {
+    return Import(value, cancel, nullptr);
+}
+LibraryResult Library::ImportVerifiedCustom(const std::string& value, const CustomCatalogItem& metadata,
+    const std::atomic<bool>* cancel) noexcept {
+    return Import(value, cancel, &metadata);
+}
+LibraryResult Library::Import(const std::string& value, const std::atomic<bool>* cancel,
+    const CustomCatalogItem* metadata) noexcept {
     fs::path copied;
     try {
         const auto cancelled = [&] { return cancel && cancel->load(); };
@@ -301,6 +335,15 @@ LibraryResult Library::ImportLocal(const std::string& value, const std::atomic<b
         item.kind = ext == ".mp4" || ext == ".webm" || ext == ".mov" || ext == ".m4v" ||
             ext == ".mkv" || ext == ".avi"
             ? MediaKind::Video : MediaKind::Image;
+        if (metadata) {
+            if (!ValidCustomMetadata(*metadata) || metadata->media.sizeBytes != size ||
+                metadata->media.kind != item.kind || MediaExtension(metadata->media) != ext)
+                return Error("CUSTOM_LIBRARY_METADATA");
+            item.title = metadata->media.title;
+            item.width = metadata->media.width;
+            item.height = metadata->media.height;
+            item.sha256 = metadata->media.sha256;
+        }
         const auto media = fs::u8path(root_) / "media";
         fs::create_directories(media);
         copied = media / fs::u8path(item.id + ext);
@@ -327,7 +370,13 @@ LibraryResult Library::ImportLocal(const std::string& value, const std::atomic<b
         if (cancelled()) {
             std::error_code error; fs::remove(copied, error); return Error("WALLPAPER_CANCELLED");
         }
-        items_.push_back({item, copied.u8string(), true, false});
+        LibraryEntry imported{item, copied.u8string(), true, false};
+        if (metadata) {
+            imported.sourceUrl = metadata->media.mediaUrl;
+            imported.author = metadata->author;
+            imported.license = metadata->license;
+        }
+        items_.push_back(std::move(imported));
         auto saved = Save();
         if (!saved.ok) {
             items_.pop_back(); std::error_code error; fs::remove(copied, error); return saved;
