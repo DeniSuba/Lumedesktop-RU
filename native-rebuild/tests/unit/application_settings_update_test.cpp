@@ -54,5 +54,30 @@ int main() {
         Check(EvaluateManifest(invalidSize, "1.0.7").update.status == "error", "installer metadata has strictly bounded integer size");
     }
     Check(EvaluateManifest(std::string(65537, ' ')).update.status == "error", "bounded manifest");
+    const std::string own = R"({"tag_name":"denidesk-v0.1.1","html_url":"https://github.com/DeniSuba/Lumedesktop-RU/releases/tag/denidesk-v0.1.1","immutable":true,"draft":false,"prerelease":false,"target_commitish":")"+
+        std::string(40,'a')+R"(","assets":[{"name":"DeniDesk-preview-0.1.1.zip","browser_download_url":"https://github.com/DeniSuba/Lumedesktop-RU/releases/download/denidesk-v0.1.1/DeniDesk-preview-0.1.1.zip","state":"uploaded","content_type":"application/zip","digest":"sha256:)"+
+        std::string(64,'b')+R"(","size":12345}]})";
+    const auto ownRelease=EvaluateDeniDeskRelease(own);
+    Check(ownRelease.update.status=="available" && ownRelease.update.version=="0.1.1" &&
+        ownRelease.installer.sha256==std::string(64,'b') && ownRelease.installer.size==12345,
+        "only immutable pinned repository DeniDesk package becomes available");
+    Check(EvaluateDeniDeskRelease(own,"0.1.1").update.status=="current" &&
+        EvaluateDeniDeskRelease(own,"0.2.0").update.status=="current","never offer a downgrade");
+    for(const auto& replacement:std::vector<std::pair<std::string,std::string>>{
+         {"\"immutable\":true","\"immutable\":false"},
+         {"\"draft\":false","\"draft\":true"},
+         {"\"prerelease\":false","\"prerelease\":true"},
+         {"denidesk-v0.1.1","denidesk-v00.1.1"},
+         {std::string(40,'a'),"main"},
+         {"github.com/DeniSuba/","github.com/imposter/"},
+         {"application/zip","text/html"},
+         {"sha256:","md5:"},
+         {"\"size\":12345","\"size\":134217729"},
+         {"\"size\":12345","\"size\":true"}}) {
+        auto wrong=own;
+        wrong.replace(wrong.find(replacement.first),replacement.first.size(),replacement.second);
+        Check(EvaluateDeniDeskRelease(wrong).update.status!="available","reject mutable, foreign, malformed or oversized releases");
+    }
+    Check(EvaluateDeniDeskRelease(valid).update.status!="available","official Lume metadata never offers a DeniDesk package");
     std::cout << "application settings update policy passed\n";
 }

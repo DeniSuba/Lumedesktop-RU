@@ -61,4 +61,57 @@ ManifestResult EvaluateManifest(std::string_view body, std::string_view current)
         return {{"available", version, 0}, {}, {url, checksum, json["size"].get<std::uint64_t>()}};
     } catch (...) { return {{"error", {}, 0}, "update-manifest"}; }
 }
+ManifestResult EvaluateDeniDeskRelease(std::string_view body, std::string_view current) noexcept {
+    try {
+        constexpr std::string_view tagPrefix = "denidesk-v";
+        const std::string repository = DeniDeskReleaseRepository;
+        const auto json = detail::ParseObject(body);
+        const auto tag = json.at("tag_name").get<std::string>();
+        if (tag.substr(0, tagPrefix.size()) != tagPrefix)
+            return {{"incompatible", {}, 0}, "update-incompatible"};
+        const auto version = tag.substr(tagPrefix.size());
+        const auto canonicalVersion = [](std::string_view value) {
+            if (std::count(value.begin(), value.end(), '.') != 2 || !Version(value)) return false;
+            for (std::size_t i = 0; i < value.size(); ++i)
+                if ((!i || value[i-1] == '.') && value[i] == '0' && i+1 < value.size() && value[i+1] != '.') return false;
+            return true;
+        };
+        if (!canonicalVersion(version) || !canonicalVersion(current))
+            return {{"error", version, 0}, "update-version"};
+        const auto hex = [](std::string_view value, std::size_t length) {
+            return value.size() == length && std::all_of(value.begin(), value.end(), [](unsigned char ch) {
+                return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            });
+        };
+        if (json.at("html_url") != "https://github.com/" + repository + "/releases/tag/" + tag ||
+            !json.at("immutable").is_boolean() || json.at("immutable") != true ||
+            !json.at("draft").is_boolean() || json.at("draft") != false ||
+            !json.at("prerelease").is_boolean() || json.at("prerelease") != false ||
+            !hex(json.at("target_commitish").get<std::string>(), 40))
+            return {{"incompatible", version, 0}, "update-incompatible"};
+        const auto comparison = CompareVersions(version, current);
+        if (!comparison) return {{"error", version, 0}, "update-version"};
+        if (*comparison <= 0) return {{"current", version, 0}, {}};
+        const auto name = "DeniDesk-preview-" + version + ".zip";
+        const auto url = "https://github.com/" + repository + "/releases/download/" + tag + "/" + name;
+        const auto& assets = json.at("assets");
+        if (!assets.is_array() || assets.size() > 32) return {{"error", version, 0}, "update-manifest"};
+        const nlohmann::json* selected = nullptr;
+        for (const auto& asset : assets) {
+            if (!asset.is_object() || asset.value("name", std::string{}) != name) continue;
+            if (selected) return {{"error", version, 0}, "update-manifest"};
+            selected = &asset;
+        }
+        if (!selected || selected->at("browser_download_url") != url ||
+            selected->at("state") != "uploaded" || selected->at("content_type") != "application/zip")
+            return {{"error", version, 0}, "update-manifest"};
+        const auto digest = selected->at("digest").get<std::string>();
+        constexpr std::string_view digestPrefix = "sha256:";
+        if (digest.substr(0, digestPrefix.size()) != digestPrefix || !hex(digest.substr(digestPrefix.size()), 64) ||
+            !selected->at("size").is_number_integer() || selected->at("size") < 22 || selected->at("size") > 134217728)
+            return {{"error", version, 0}, "update-manifest"};
+        return {{"available", version, 0}, {}, {url, digest.substr(digestPrefix.size()), selected->at("size").get<std::uint64_t>()}};
+    } catch (...) { return {{"error", {}, 0}, "update-manifest"}; }
+}
+
 }

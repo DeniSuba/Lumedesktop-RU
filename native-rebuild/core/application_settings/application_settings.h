@@ -11,7 +11,9 @@
 #include <vector>
 
 namespace lume::application_settings {
-inline constexpr char CurrentVersion[] = "1.1.7";
+inline constexpr char CurrentVersion[] = "1.1.7"; // upstream compatibility identity
+inline constexpr char DeniDeskVersion[] = "0.1.0";
+inline constexpr char DeniDeskReleaseRepository[] = "DeniSuba/Lumedesktop-RU";
 inline constexpr char NativeRuntime[] = "native-win32";
 inline constexpr char NativeChannel[] = "native-verification";
 inline constexpr char ManifestUrl[] = "https://lumedesktop.com/updates.json";
@@ -147,6 +149,8 @@ std::string EncodePreferences(const Preferences& preferences);
 std::optional<int> CompareVersions(std::string_view left, std::string_view right) noexcept;
 ManifestResult EvaluateManifest(std::string_view body, std::string_view current = CurrentVersion) noexcept;
 bool IsOfficialUpdateUrl(std::string_view value) noexcept;
+// The production fork has a separate pinned GitHub immutable-release channel.
+ManifestResult EvaluateDeniDeskRelease(std::string_view body, std::string_view current = DeniDeskVersion) noexcept;
 std::optional<std::wstring> StartupCommand(std::wstring_view executable) noexcept;
 StartupEntry EnabledStartupEntry(std::wstring_view command);
 bool SameStartupEntry(const StartupEntry& left, const StartupEntry& right) noexcept;
