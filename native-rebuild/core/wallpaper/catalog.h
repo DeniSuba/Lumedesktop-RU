@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/settings/file_store.h"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -69,6 +70,23 @@ struct CustomCatalogResult {
 inline constexpr std::size_t kMaxCustomCatalogBytes = 2u * 1024u * 1024u;
 std::string CustomCatalogOrigin(const std::string& url) noexcept;
 CustomCatalogResult ParseCustomCatalog(const std::string& json, const std::string& manifestUrl) noexcept;
+
+bool ValidCustomManifestUrl(const std::string& url) noexcept;
+bool ValidCustomSourceName(const std::string& name) noexcept;
+struct CustomSource {
+    std::string id, name, url;
+    bool enabled = true;
+};
+inline constexpr std::size_t kMaxCustomSources = 16;
+class CustomSourceStore {
+public:
+    explicit CustomSourceStore(settings::IFileStore& files): files_(files) {}
+    // Missing is an empty source list; invalid or unknown versions fail closed.
+    bool Load(const std::string& path, std::vector<CustomSource>& out) const noexcept;
+    bool Save(const std::string& path, const std::vector<CustomSource>& sources) noexcept;
+private:
+    settings::IFileStore& files_;
+};
 
 struct CatalogCacheStatus {
     bool ok = false;
