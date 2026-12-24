@@ -86,6 +86,25 @@ void Pipeline(bool failedDownload, bool failedLaunch, bool cancel) {
 }
 int main(int argc, char** argv) {
     try {
+        if(argc>1&&std::string_view(argv[1])=="--own-live-check"){
+            Cancellation cancel;
+            for(unsigned attempt=0;attempt<3;++attempt){
+                auto transport=windows::CreateDeniDeskUpdateTransport(false);
+                const auto response=transport->Fetch(cancel);
+                if(response.error=="update-no-release"){
+                    std::cout<<"Pinned DeniDesk GitHub API reached; no release published.\n";return 0;
+                }
+                if(response.error.empty()){
+                    const auto checked=EvaluateDeniDeskRelease(response.body);
+                    Check(checked.error.empty()||checked.error=="update-incompatible",
+                        "public pinned GitHub response is a valid release or explicitly incompatible");
+                    std::cout<<"Pinned DeniDesk GitHub release response: "<<checked.update.status<<"\n";return 0;
+                }
+                std::cerr<<"Pinned release check failed: "<<response.error<<"\n";
+                if(attempt<2)Sleep(2000);
+            }
+            return 1;
+        }
         const auto release = EvaluateManifest(manifest);
         Check(release.update.status == "available", "test manifest is valid");
         const auto root = std::filesystem::temp_directory_path() / ("LumeUpdateTest-" + std::to_string(GetCurrentProcessId()));
