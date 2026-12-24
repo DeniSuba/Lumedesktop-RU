@@ -317,6 +317,9 @@ export function wallpaperError(error) {
     "WALLPAPER_NOT_PLAYING":t("所选显示器尚未播放壁纸","No wallpaper is playing on the selected display."),
     "WALLPAPER_IMPORT_FORMAT":t("不支持此壁纸格式","This wallpaper format is not supported."),
     "WALLPAPER_IMPORT_LIMIT":t("一次最多导入 32 个壁纸文件","You can import up to 32 wallpaper files at a time."),
+    "CUSTOM_SOURCE_SAVE_FAILED":t("自定义来源保存失败","Could not save catalogue sources (invalid, duplicate or unavailable settings).","Не удалось сохранить источники: проверь адрес, дубликаты и настройки."),
+    "CUSTOM_SOURCE_LOAD_FAILED":t("自定义来源读取失败","Catalogue settings could not be loaded; the original file was kept.","Не удалось прочитать настройки источников. Исходный файл сохранён."),
+    "CUSTOM_CATALOG_NOT_READY":t("请先更新目录","Refresh the selected catalogue first.","Сначала обнови выбранный каталог."),
     "WALLPAPER_CANCELLED":t("操作已取消","Operation cancelled."),
     "WALLPAPER_MEDIA_SERVER":t("壁纸预览暂时不可用，请重试","Wallpaper preview is temporarily unavailable. Please try again."),
     "WALLPAPER_MEDIA_CAPABILITY":t("壁纸媒体暂时不可用，请重新应用","Wallpaper media is temporarily unavailable. Apply it again."),
@@ -337,6 +340,7 @@ export function wallpaperError(error) {
   };
   const code=error?.split(":",1)[0];
   if (messages[code]) return messages[code];
+  if (/^CUSTOM_/.test(error)) return t("自定义目录操作失败","Custom catalogue operation failed. Check the URL, format and licence metadata.","Не удалось выполнить операцию с каталогом. Проверь URL, формат и сведения о лицензии.") + ` (${error})`;
   if (/^WALLPAPER_HTTP_/.test(error)) return t("官方壁纸暂时无法访问，请稍后重试","Official wallpapers are temporarily unavailable. Please try again later.");
   if (/^WALLPAPER_(PROTECTION_|PROTECTED_FILE_)/.test(error)) return t("壁纸文件读取失败，请重新下载","Could not read the wallpaper file. Download it again.");
   if (/^WALLPAPER_IMPORT_/.test(error)) return t("导入失败，请检查文件后重试","Import failed. Check the file and try again.");

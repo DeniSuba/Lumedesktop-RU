@@ -223,6 +223,36 @@ function wallpaperTransfers(state) {
   }).join("");
   return `<section class="wallpaper-transfers" aria-label="${t("下载任务","Wallpaper downloads")}"><h2>${t("下载任务","Downloads")}</h2><ul>${rows}</ul></section>`;
 }
+function customSourcePanel(state,collection) {
+  const sources=state.wallpaper.customSources||[],catalog=state.wallpaper.customCatalog||
+    {sourceId:"",status:"idle",error:"",writable:false,items:[]};
+  const busy=wallpaperBusy(state),locked=busy||!catalog.writable;
+  const rows=sources.map(source=>`<li class="wallpaper-custom-source"><div><strong>${h(source.name)}</strong><small>${h(source.url)}</small></div>
+    <div class="wallpaper-custom-buttons"><button type="button" class="wallpaper-retry" data-wallpaper-action="sourceRefresh" data-wallpaper-id="${h(source.id)}"${disabled(locked||!source.enabled)}>${t("刷新","Refresh","Обновить")}</button>
+    <button type="button" class="wallpaper-retry" data-wallpaper-action="sourceEnable" data-wallpaper-id="${h(source.id)}" data-source-value="${String(!source.enabled)}"${disabled(locked)}>${source.enabled?t("停用","Disable","Отключить"):t("启用","Enable","Включить")}</button>
+    <button type="button" class="wallpaper-retry" data-wallpaper-action="sourceRemove" data-wallpaper-id="${h(source.id)}"${disabled(locked)}>${t("删除","Remove","Удалить")}</button></div></li>`).join("");
+  const dimensions=wallpaperResolutionQuery(collection.query);
+  const items=catalog.items.filter(item=>(collection.kind==="all"||collection.kind===item.kind) &&
+    (!collection.query||(dimensions?wallpaperMatchesResolution(item,dimensions):item.title.toLowerCase().includes(collection.query.toLowerCase()))));
+  const records=items.slice(0,100).map(item=>`<li class="wallpaper-custom-source"><div><strong>${h(item.title)}</strong><small>${h(`${item.width}×${item.height} · ${wallpaperBytes(item.bytes)} · ${item.author} · ${item.license}`)}</small></div>
+    <button type="button" class="wallpaper-retry" data-wallpaper-action="sourceImport" data-wallpaper-id="${h(catalog.sourceId)}" data-source-item="${h(item.id)}"${disabled(locked)}>${t("导入","Import","Импортировать")}</button></li>`).join("");
+  const selected=sources.find(source=>source.id===catalog.sourceId);
+  const feedback=catalog.status==="loading"?t("正在读取目录…","Reading catalogue…","Загрузка каталога…"):
+    catalog.error?wallpaperError(catalog.error):catalog.status==="ready"?t("已加载目录","Catalogue loaded","Каталог загружен"):"";
+  return `<details class="wallpaper-custom-panel" data-wallpaper-custom-sources>
+  <summary>${t("自定义壁纸来源","Custom wallpaper sources","Собственные источники обоев")}</summary>
+  <p>${t("添加可信 HTTPS JSON 目录，仅导入带作者和许可证声明的媒体文件。","Add a trusted HTTPS JSON catalogue. Only media with author and licence declarations can be imported.","Добавь доверенный HTTPS-каталог JSON. Импортируются только медиа с указанием автора и лицензии.")}</p>
+  <div class="wallpaper-custom-form">
+    <label>${t("名称","Name","Название")}<input type="text" data-source-name maxlength="128" required${disabled(locked)}></label>
+    <label>${t("目录 URL","Catalogue URL","Адрес каталога")}<input type="url" data-source-url placeholder="https://example.org/catalog.json" maxlength="2048" required${disabled(locked)}></label>
+    <button type="button" class="wallpaper-retry" data-wallpaper-action="sourceAdd"${disabled(locked||sources.length>=16)}>${t("添加来源","Add source","Добавить источник")}</button>
+    <button type="button" class="wallpaper-retry" data-wallpaper-action="importFolder"${disabled(busy)}>${t("导入文件夹","Import folder","Импорт папки")}</button>
+  </div>
+  ${rows?`<ul class="wallpaper-custom-list">${rows}</ul>`:""}
+  ${feedback?`<p role="status">${h(selected?selected.name+": ":"")}${h(feedback)}</p>`:""}
+  ${catalog.status==="ready"?`<ul class="wallpaper-custom-list">${records}</ul>${items.length>100?`<p>${t("请缩小搜索范围","Refine your search to see more results","Уточни поиск для просмотра остальных результатов")}</p>`:""}${!items.length?`<p>${t("未找到匹配结果","No matching items","Нет подходящих обоев")}</p>`:""}`:""}
+  </details>`;
+}
 function wallpaperGrid(state,collection) {
   const {source,items,query,kind,page}=collection;
   const transfers=source==="local" ? wallpaperTransfers(state) : "";
@@ -244,7 +274,7 @@ function wallpaperGrid(state,collection) {
       state.wallpaper.catalogStatus==="failed" ? t("官方目录加载失败，请重试","Could not load the official library. Please try again.") :
       state.wallpaper.catalogStatus==="idle" ? t("正在准备官方壁纸…","Preparing official wallpapers…") : t("暂无官方壁纸","No official wallpapers");
   }
-  return transfers + importCard + items.map((item,index)=>wallpaperCard(item,source,index<8)).join("") +
+  return (source==="local"?customSourcePanel(state,collection):"") + transfers + importCard + items.map((item,index)=>wallpaperCard(item,source,index<8)).join("") +
     (empty?`<div class="empty${importCard?" wallpaper-library-empty":""}" role="status">${empty}</div>`:"");
 }
 function wallpaperLibraryFooter(state,collection) {
@@ -286,6 +316,8 @@ function wallpaperMetadata(item) {
     item.kind==="video" && item.durationSeconds>0 ?
       ["duration",t("时长","Duration"),`${Math.floor(item.durationSeconds/60)}:${String(Math.floor(item.durationSeconds%60)).padStart(2,"0")}`] : null,
   ];
+  if(item.author)values.push(["info",t("作者","Author","Автор"),item.author]);
+  if(item.license)values.push(["info",t("许可证","Licence","Лицензия"),item.license]);
   return values.filter(Boolean).map(([icon,label,value])=>
     `<div><span title="${label}" aria-label="${label}">${wallpaperIcon(icon)}</span><strong>${h(value)}</strong></div>`).join("");
 }
@@ -390,6 +422,22 @@ export function updateWallpaperDetailLayout(root) {
 }
 
 const wallpaperRenderCache=new WeakMap();
+function replaceWallpaperGrid(grid,signature) {
+  const panel=grid.querySelector("[data-wallpaper-custom-sources]");
+  const open=panel?.open, fields=["sourceName","sourceUrl"];
+  const values=fields.map(field=>panel?.querySelector(`[data-${field==="sourceName"?"source-name":"source-url"}]`)?.value);
+  const focus=grid.ownerDocument?.activeElement;
+  const focused=focus?.hasAttribute("data-source-name")?0:focus?.hasAttribute("data-source-url")?1:-1;
+  const scroll=grid.scrollTop;
+  grid.innerHTML=signature;grid.scrollTop=scroll;
+  const next=grid.querySelector("[data-wallpaper-custom-sources]");
+  if(next) {
+    if(open!==undefined)next.open=open;
+    const inputs=[next.querySelector("[data-source-name]"),next.querySelector("[data-source-url]")];
+    inputs.forEach((input,index)=>{if(input&&values[index]!==undefined)input.value=values[index];});
+    if(focused>=0&&!inputs[focused]?.disabled)inputs[focused]?.focus({preventScroll:true});
+  }
+}
 // Snapshot updates keep the current preview, search field and scroll position.
 export function syncWallpaperControls(root,state,previewPlaying=false) {
   const detail=root.querySelector("[data-wallpaper-detail]");
@@ -424,12 +472,11 @@ export function syncWallpaperControls(root,state,previewPlaying=false) {
       // Only replace it when it differs so the first partial host snapshot
       // does not reset scroll position or focused cards.
       const grid=list.querySelector(".wallpaper-grid");
-      if (grid && grid.innerHTML!==signature) grid.innerHTML=signature;
+      if (grid && grid.innerHTML!==signature) replaceWallpaperGrid(grid,signature);
       wallpaperRenderCache.set(list,signature);
     } else if (cachedSignature!==signature) {
-      const grid=list.querySelector(".wallpaper-grid"),scroll=grid.scrollTop;
-      grid.innerHTML=signature;
-      grid.scrollTop=scroll;
+      const grid=list.querySelector(".wallpaper-grid");
+      replaceWallpaperGrid(grid,signature);
       wallpaperRenderCache.set(list,signature);
     }
     const focused=root.ownerDocument?.activeElement;

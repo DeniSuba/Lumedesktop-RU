@@ -140,14 +140,15 @@ using lume::text::Utf8;
 std::string Kind(lume::wallpaper::MediaKind value) {
     return value==lume::wallpaper::MediaKind::Video?"video":"image";
 }
-std::string ChooseMedia(HWND owner) {
+std::string ChooseMedia(HWND owner,bool folder=false) {
     IFileOpenDialog* dialog=nullptr;
     if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dialog))))return {};
     const COMDLG_FILTERSPEC filters[]={
         {L"壁纸视频和图片",L"*.mp4;*.webm;*.mkv;*.mov;*.avi;*.jpg;*.jpeg;*.png;*.webp;*.bmp"}
     };
-    dialog->SetOptions(FOS_FILEMUSTEXIST|FOS_PATHMUSTEXIST|FOS_FORCEFILESYSTEM|FOS_DONTADDTORECENT);
-    dialog->SetFileTypes(1,filters);dialog->SetTitle(L"导入本地壁纸");
+    dialog->SetOptions((folder?FOS_PICKFOLDERS:FOS_FILEMUSTEXIST)|FOS_PATHMUSTEXIST|FOS_FORCEFILESYSTEM|FOS_DONTADDTORECENT);
+    if(!folder)dialog->SetFileTypes(1,filters);
+    dialog->SetTitle(folder?L"Выбрать папку с обоями":L"导入本地壁纸");
     std::string result;
     if(SUCCEEDED(dialog->Show(owner))) {
         IShellItem* item=nullptr;
@@ -305,6 +306,12 @@ struct WallpaperSession::Impl {
     WallpaperMediaServer media;
     LocalSettingsFileStore files;
     lume::wallpaper::PlaybackPreferencesStore preferencesStore{files};
+    lume::wallpaper::CustomSourceStore customStore{files};
+    std::vector<lume::wallpaper::CustomSource> customSources;
+    std::vector<lume::wallpaper::CustomCatalogItem> customItems;
+    std::string customSourceId,customStatus="idle",customError;
+    bool customWritable=true,customDirty=true;
+    std::uint64_t customSequence=0;
     lume::wallpaper::PlaybackPreferences preferences;
     lume::wallpaper::Library library;
     lume::wallpaper::CatalogCache catalogCache;
@@ -476,6 +483,19 @@ struct WallpaperSession::Impl {
         performanceSettings(this->options.performanceSettings),
         library(this->options.root),catalogCache(this->options.root){}
     std::string SettingsPath()const{return (fs::u8path(options.root)/"preferences.json").u8string();}
+    std::string CustomSettingsPath()const{return (fs::u8path(options.root)/"custom-sources.json").u8string();}
+    void ClearCustomCatalog() {
+        customItems.clear();customSourceId.clear();customStatus="idle";customError.clear();customDirty=true;
+    }
+    bool SaveCustomSources(std::vector<lume::wallpaper::CustomSource> next) {
+        std::error_code ec;
+        fs::create_directories(fs::u8path(options.root),ec);
+        if(!customWritable||!writable||ec||!SafeFrameDirectory(fs::u8path(options.root))||
+            !customStore.Save(CustomSettingsPath(),next)) {
+            error="CUSTOM_SOURCE_SAVE_FAILED";Publish();return false;
+        }
+        customSources=std::move(next);customDirty=true;return true;
+    }
     void MigrateLegacyDisplayPreferences() {
         auto next = preferences;
         std::set<std::uint64_t> occupied;
@@ -768,7 +788,7 @@ struct WallpaperSession::Impl {
     }
     void Publish(bool complete=false) {
         UpdateResourceMonitor();
-        if(complete){catalogDirty=true;libraryDirty=true;}
+        if(complete){catalogDirty=true;libraryDirty=true;customDirty=true;}
         Json items=Json::array(),local=Json::array(),screens=Json::array();
         std::map<std::string,const lume::wallpaper::LibraryEntry*> storedById;
         if(catalogDirty)for(const auto& entry:library.Items())storedById.emplace(entry.item.id,&entry);
@@ -793,6 +813,9 @@ struct WallpaperSession::Impl {
                 {"missing",!fs::is_regular_file(fs::u8path(entry.localPath),ec)}};
             if(!entry.item.heroThumbnailUrl.empty())record["heroThumbnail"]=entry.item.heroThumbnailUrl;
             if(entry.item.homeOrder)record["homeOrder"]=*entry.item.homeOrder;
+            if(!entry.sourceUrl.empty()) {
+                record["author"]=entry.author;record["license"]=entry.license;
+            }
             local.push_back(std::move(record));
         }
         for(const auto& display:displays) {
@@ -820,6 +843,19 @@ struct WallpaperSession::Impl {
             {"pauseFullscreen",preferences.pauseFullscreen}};
         if(catalogDirty){update["catalog"]=std::move(items);catalogDirty=false;}
         if(libraryDirty){update["library"]=std::move(local);libraryDirty=false;}
+        if(customDirty) {
+            Json sources=Json::array(),custom=Json::array();
+            for(const auto& item:customSources)
+                sources.push_back({{"id",item.id},{"name",item.name},{"url",item.url},{"enabled",item.enabled}});
+            for(const auto& item:customItems)
+                custom.push_back({{"id",item.media.id},{"title",item.media.title},{"author",item.author},
+                    {"license",item.license},{"kind",Kind(item.media.kind)},{"width",item.media.width},
+                    {"height",item.media.height},{"bytes",item.media.sizeBytes}});
+            update["customSources"]=std::move(sources);
+            update["customCatalog"]={{"sourceId",customSourceId},{"status",customStatus},{"error",customError},
+                {"writable",customWritable&&writable},{"items",std::move(custom)}};
+            customDirty=false;
+        }
         if(complete||!snapshot.contains("likedIds"))update["likedIds"]=Json::array();
         bool post=false;
         {
@@ -1198,12 +1234,102 @@ struct WallpaperSession::Impl {
             });
         });
     }
-    void ImportFiles(std::vector<std::string> imported,std::uint64_t requestCancellation) {
+    void CustomSourceCommand(const ui::WallpaperPageCommand& command,std::uint64_t requestCancellation) {
+        if(networkBusy){error="WALLPAPER_BUSY";Publish();return;}
+        if(!customWritable||!writable){error="CUSTOM_SOURCE_SAVE_FAILED";Publish();return;}
+        if(command.action==Action::SourceAdd) {
+            auto next=customSources;
+            std::string id;
+            do {id="source-"+std::to_string(GetTickCount64())+"-"+std::to_string(++customSequence);}
+            while(std::any_of(next.begin(),next.end(),[&](const auto& source){return source.id==id;}));
+            next.push_back({id,command.sourceName,command.sourceUrl,true});
+            if(SaveCustomSources(std::move(next)))Publish();
+            return;
+        }
+        const auto selected=std::find_if(customSources.begin(),customSources.end(),
+            [&](const auto& source){return source.id==command.id;});
+        if(selected==customSources.end()){error="CUSTOM_SOURCE_NOT_FOUND";Publish();return;}
+        const auto source=*selected;
+        if(command.action==Action::SourceRemove||command.action==Action::SourceEnable) {
+            auto next=customSources;
+            const auto index=static_cast<std::size_t>(selected-customSources.begin());
+            if(command.action==Action::SourceRemove)next.erase(next.begin()+index);
+            else next[index].enabled=command.flag;
+            if(SaveCustomSources(std::move(next))) {
+                if(source.id==customSourceId&&(command.action==Action::SourceRemove||!command.flag))ClearCustomCatalog();
+                Publish();
+            }
+            return;
+        }
+        if(!source.enabled){error="CUSTOM_SOURCE_DISABLED";Publish();return;}
+        if(requestCancellation!=operationCancellation){error="WALLPAPER_CANCELLED";Publish();return;}
+        if(command.action==Action::SourceRefresh) {
+            if(network.joinable())network.join();
+            cancel=false;networkBusy=true;customSourceId=source.id;customItems.clear();
+            customStatus="loading";customError.clear();customDirty=true;Publish();
+            network=std::thread([this,source,requestCancellation] {
+                auto result=(stopping||cancel||requestCancellation!=operationCancellation)
+                    ?lume::wallpaper::CustomCatalogResult{{},"WALLPAPER_CANCELLED"}
+                    :net::FetchCustomCatalog(source.url,cancel);
+                Complete([this,result=std::move(result),requestCancellation]() mutable {
+                    if(network.joinable())network.join();
+                    networkBusy=false;
+                    if(requestCancellation!=operationCancellation||cancel)result.error="WALLPAPER_CANCELLED";
+                    customItems=result.error.empty()?std::move(result.items):std::vector<lume::wallpaper::CustomCatalogItem>{};
+                    customStatus=result.error.empty()?"ready":"failed";
+                    customError=std::move(result.error);customDirty=true;Publish();
+                });
+            });
+            return;
+        }
+        if(command.action!=Action::SourceImport||customSourceId!=source.id||customStatus!="ready") {
+            error="CUSTOM_CATALOG_NOT_READY";Publish();return;
+        }
+        const auto item=std::find_if(customItems.begin(),customItems.end(),
+            [&](const auto& entry){return entry.media.id==command.itemId;});
+        if(item==customItems.end()){error="CUSTOM_CATALOG_NOT_FOUND";Publish();return;}
+        if(network.joinable())network.join();
+        cancel=false;networkBusy=true;Publish();
+        network=std::thread([this,source,item=*item,requestCancellation] {
+            std::string failure;
+            if(stopping||cancel||requestCancellation!=operationCancellation)failure="WALLPAPER_CANCELLED";
+            else {
+                const auto downloaded=net::DownloadCustomMedia(source.url,item,options.root,cancel);
+                if(!downloaded.ok)failure=downloaded.error;
+                else {
+                    // This is the exclusively-created verified staging file, never a catalogue URL.
+                    struct Cleanup {
+                        std::string path;
+                        ~Cleanup(){try{std::error_code ec;fs::remove(fs::u8path(path),ec);}catch(...){}}
+                    } cleanup{downloaded.path};
+                    lume::wallpaper::Library isolated(options.root);
+                    if(stopping||cancel||requestCancellation!=operationCancellation)failure="WALLPAPER_CANCELLED";
+                    else {
+                        const auto loaded=isolated.Load();
+                        if(!loaded.ok)failure=loaded.error;
+                        else {
+                            const auto imported=isolated.ImportVerifiedCustom(downloaded.path,item,&cancel);
+                            if(!imported.ok)failure=imported.error;
+                        }
+                    }
+                }
+            }
+            Complete([this,failure=std::move(failure)] {
+                if(network.joinable())network.join();
+                networkBusy=false;
+                const auto refreshed=library.Load();
+                error=!failure.empty()?failure:refreshed.ok?std::string{}:refreshed.error;
+                if(refreshed.ok){catalogDirty=true;libraryDirty=true;}
+                Publish();
+            });
+        });
+    }
+    void ImportFiles(std::vector<std::string> imported,std::uint64_t requestCancellation,bool folder=false) {
         if (imported.empty()) return;
         if (networkBusy) { error="WALLPAPER_BUSY"; Publish(); return; }
         if (network.joinable()) network.join();
         networkBusy=true; cancel=false; error.clear(); Publish();
-        network=std::thread([this,imported=std::move(imported),requestCancellation] {
+        network=std::thread([this,imported=std::move(imported),requestCancellation,folder]() mutable {
             lume::wallpaper::Library isolated(options.root);
             std::string failure;
             const auto remember=[&](const std::string& value){if(failure.empty())failure=value;};
@@ -1216,6 +1342,29 @@ struct WallpaperSession::Impl {
             if (!cancelled()) {
                 const auto loaded=isolated.Load();
                 if (!loaded.ok) remember(loaded.error);
+                if(folder&&loaded.ok) {
+                    const auto folderValue=std::move(imported.front());
+                    imported.clear();
+                    try {
+                        const auto folderPath=fs::u8path(folderValue);
+                        if(!SafeFrameDirectory(folderPath))remember("WALLPAPER_IMPORT_PATH");
+                        else {
+                            std::size_t visited=0;
+                            for(const auto& entry:fs::directory_iterator(folderPath)) {
+                                if(cancelled())break;
+                                if(++visited>10000){remember("WALLPAPER_IMPORT_LIMIT");break;}
+                                const auto attributes=GetFileAttributesW(entry.path().c_str());
+                                if(attributes==INVALID_FILE_ATTRIBUTES||
+                                    (attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))continue;
+                                lume::wallpaper::CatalogItem probe;probe.mediaUrl=entry.path().u8string();
+                                if(lume::wallpaper::MediaExtension(probe).empty())continue;
+                                if(imported.size()==MaxImportFiles){remember("WALLPAPER_IMPORT_LIMIT");break;}
+                                imported.push_back(entry.path().u8string());
+                            }
+                            if(imported.empty()&&failure.empty())remember("WALLPAPER_IMPORT_MISSING");
+                        }
+                    }catch(...){remember("WALLPAPER_IMPORT_PATH");}
+                }
                 std::set<std::wstring,ImportPathLess> seen;
                 std::size_t importedCount=0;
                 for (const auto& path:imported) {
@@ -1271,9 +1420,12 @@ struct WallpaperSession::Impl {
         case Action::Stats:case Action::EndStats:break;
         case Action::Cancel:downloadQueue.clear();pendingApplyTargets.clear();Publish();break;
         case Action::CancelDownload:CancelDownload(command.id);break;
-        case Action::Import: {
+        case Action::SourceAdd:case Action::SourceRemove:case Action::SourceEnable:
+        case Action::SourceRefresh:case Action::SourceImport:
+            CustomSourceCommand(command,requestCancellation);break;
+        case Action::Import:case Action::ImportFolder: {
             if(imported.empty())break;
-            ImportFiles({imported},requestCancellation);
+            ImportFiles({imported},requestCancellation,command.action==Action::ImportFolder);
             break;
         }
         case Action::Preview: {
@@ -1677,6 +1829,8 @@ struct WallpaperSession::Impl {
         const auto config=preferencesStore.Load(SettingsPath());
         preferences=config.value;writable=writable&&config.writable;
         loadStatus=writable?(library.Recovered()?"recovered":config.status):"failed";
+        customWritable=customStore.Load(CustomSettingsPath(),customSources);
+        if(!customWritable){customStatus="failed";customError="CUSTOM_SOURCE_LOAD_FAILED";}
         // Playback first: the saved wallpaper needs only the local library. The
         // online catalog cache (megabytes of JSON) is for the manager page.
         displays=WallpaperDisplays();desktopWaitUntil=GetTickCount64()+DesktopWaitMs;
@@ -1827,7 +1981,10 @@ void WallpaperSession::HandlePage(const ui::WallpaperPageCommand& command,HWND o
         return;
     }
     std::string path;
-    if(command.action==Action::Import){if(impl_->options.verification)return;path=ChooseMedia(owner);if(path.empty())return;}
+    if(command.action==Action::Import||command.action==Action::ImportFolder){
+        if(impl_->options.verification)return;
+        path=ChooseMedia(owner,command.action==Action::ImportFolder);if(path.empty())return;
+    }
     const auto requestCancellation=impl_->operationCancellation.load();
     impl_->Enqueue([self=impl_.get(),command,path=std::move(path),requestCancellation]{
         self->Command(command,path,requestCancellation);

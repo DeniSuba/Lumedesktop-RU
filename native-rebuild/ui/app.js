@@ -1,4 +1,4 @@
-import { createBridge } from "./bridge.js";
+import { createBridge, validCustomSourceName, validCustomManifestUrl } from "./bridge.js";
 import { prepareInitialView } from "./startup.js";
 import {mountSettingsSelect} from './settings-frame.js';
 import {mountSettingsChoice} from './settings-choice.js';
@@ -615,7 +615,21 @@ function wallpaperAction(button) {
       wallpaperPreviewIntent={selectionId:item.id,wantsPlay:true,failed:false};
       updateVisibility();
     }
-  } else if (action==="remove") {
+  } else if (action==="sourceAdd") {
+    const panel=button.closest("[data-wallpaper-custom-sources]");
+    const name=panel?.querySelector("[data-source-name]"),url=panel?.querySelector("[data-source-url]");
+    if(!name||!url)return;
+    const validName=validCustomSourceName(name.value.trim()), validUrl=validCustomManifestUrl(url.value.trim());
+    name.setCustomValidity(validName?"":"Введите непустое название (до 128 байт)");
+    url.setCustomValidity(validUrl?"":"Нужен прямой HTTPS-адрес файла .json без параметров");
+    if(!validName){name.reportValidity();return;}
+    if(!validUrl){url.reportValidity();return;}
+    const source={name:name.value.trim(),url:url.value.trim()};
+    requestWallpaper(action,source);
+  } else if (["sourceRemove","sourceRefresh"].includes(action)) requestWallpaper(action,{id:button.dataset.wallpaperId});
+  else if (action==="sourceEnable") requestWallpaper(action,{id:button.dataset.wallpaperId,value:button.dataset.sourceValue==="true"});
+  else if (action==="sourceImport") requestWallpaper(action,{id:button.dataset.wallpaperId,itemId:button.dataset.sourceItem});
+  else if (action==="remove") {
     if (wallpaperPreviewIntent) wallpaperPreviewIntent.wantsPlay=false;
     stopWallpaperPreview();
     wallpaperPendingRemove={id:button.dataset.wallpaperId,revision:state.wallpaper.revision,
@@ -641,7 +655,7 @@ function wallpaperAction(button) {
     requestWallpaper(action,{display:button.dataset.wallpaperDisplay || state.wallpaperDisplay});
   }
   else if (action==="pauseFullscreen") requestWallpaper(action,{value:!state.wallpaper.pauseFullscreen});
-  else if (["refresh","import","stopAll","cancel"].includes(action)) requestWallpaper(action);
+  else if (["refresh","import","importFolder","stopAll","cancel"].includes(action)) requestWallpaper(action);
 }
 function request(scope, key, ...values) {
   if ((scope === 'clock' ? state.status : state[`${scope}Status`]) === 'saving') return;

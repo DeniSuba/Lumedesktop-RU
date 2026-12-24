@@ -1,4 +1,4 @@
-name: DeniDesk custom source transport tests
+name: DeniDesk custom source integration tests
 on:
   push:
     branches: [denidesk-custom-sources]
@@ -14,7 +14,12 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Build and verify official and independent custom catalogue transfers
+      - name: Validate custom source page protocol and existing resolution controls
+        working-directory: native-rebuild/ui
+        shell: pwsh
+        run: |
+          node --test --test-name-pattern='custom sources|custom catalogue|spanning|screen target menu|wallpaper resolution search' tests/native-wallpaper.test.js
+      - name: Build and verify custom catalogue, transport, protocol and owning actor
         working-directory: native-rebuild
         shell: cmd
         run: |
@@ -23,6 +28,6 @@ jobs:
           if errorlevel 1 exit /b 1
           cmake --preset windows-release
           if errorlevel 1 exit /b 1
-          cmake --build --preset windows-release --target lume-wallpaper-catalog-library-test lume-wallpaper-download-test --parallel 2
+          cmake --build --preset windows-release --target lume-wallpaper-catalog-library-test lume-wallpaper-download-test lume-wallpaper-page-protocol-test lume-wallpaper-session-test --parallel 2
           if errorlevel 1 exit /b 1
-          ctest --preset windows-release -R "^lume-wallpaper-(catalog-library|download)-test$" --no-tests=error
+          ctest --preset windows-release -R "^lume-wallpaper-(catalog-library|download|page-protocol|session)-test$" --no-tests=error

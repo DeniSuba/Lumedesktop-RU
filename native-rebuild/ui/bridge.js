@@ -76,9 +76,25 @@ export function validWallpaperMediaUrl(value, allowEmpty = false) {
     return false;
   }
 }
+export function validCustomSourceName(name) {
+  return typeof name==="string" && name.trim().length>0 && new TextEncoder().encode(name).length<=128 &&
+    !/[\x00-\x1f\x7f]/.test(name);
+}
+export function validCustomManifestUrl(url) {
+  if(typeof url!=="string" || url.length>2048 || !url.startsWith("https://") || !url.endsWith(".json"))return false;
+  const match=/^https:\/\/([A-Za-z0-9.-]+)\/([A-Za-z0-9._~/-]+)$/.exec(url);
+  if(!match)return false;
+  const host=match[1].toLowerCase(),labels=host.split(".");
+  if(host.length>253||labels.length<2||!labels.every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))||
+      !/^[a-z]{2,}$/.test(labels.at(-1)))return false;
+  const denied=["localhost","local","internal","lan","home","lumedesktop.com"];
+  if(denied.some(domain=>host===domain||host.endsWith("."+domain))||
+     host==="lume-12345-1444884137.cos.ap-nanjing.myqcloud.com")return false;
+  return match[2].split("/").every(segment=>segment&&segment!=="."&&segment!=="..");
+}
 function validWallpaperState(m) {
   if (!exactKeys(m,["version","type","revision","status","error","loadStatus","playerAvailable",
-    "catalogStatus","catalogError","displays","download","pauseFullscreen"],["catalog","library","likedIds","downloadQueue"])) return false;
+    "catalogStatus","catalogError","displays","download","pauseFullscreen"],["catalog","library","likedIds","downloadQueue","customSources","customCatalog"])) return false;
   const text = value => typeof value === "string";
   const count = value => integerIn(value,0,Number.MAX_SAFE_INTEGER);
   if (!count(m.revision) || !["idle","busy"].includes(m.status) ||
@@ -99,13 +115,30 @@ function validWallpaperState(m) {
     (!Object.hasOwn(item,"heroThumbnail") || validWallpaperMediaUrl(item.heroThumbnail,true)) &&
     (!Object.hasOwn(item,"homeOrder") || integerIn(item.homeOrder,0,19999)) &&
     (item.libraryId === "" || wallpaperId(item.libraryId)))) return false;
-  if (Object.hasOwn(m,"library") && !unique(m.library, item => exactKeys(item,["id","title","kind","thumbnail","url","bytes","missing"],["official","width","height","heroThumbnail","homeOrder"]) &&
+  if (Object.hasOwn(m,"library") && !unique(m.library, item => exactKeys(item,["id","title","kind","thumbnail","url","bytes","missing"],["official","width","height","heroThumbnail","homeOrder","author","license"]) &&
     media(item) && typeof item.missing === "boolean" && validWallpaperMediaUrl(item.url,true) &&
     (!Object.hasOwn(item,"heroThumbnail") || validWallpaperMediaUrl(item.heroThumbnail,true)) &&
     (!Object.hasOwn(item,"homeOrder") || integerIn(item.homeOrder,0,19999)) &&
     (!Object.hasOwn(item,"official") || typeof item.official==="boolean") &&
     (!Object.hasOwn(item,"width") || count(item.width)) &&
-    (!Object.hasOwn(item,"height") || count(item.height)))) return false;
+    (!Object.hasOwn(item,"height") || count(item.height)) &&
+    (!Object.hasOwn(item,"author") || text(item.author)) &&
+    (!Object.hasOwn(item,"license") || text(item.license)))) return false;
+  if(Object.hasOwn(m,"customSources") && (!unique(m.customSources, source =>
+    exactKeys(source,["id","name","url","enabled"]) && wallpaperId(source.id) &&
+    validCustomSourceName(source.name) && validCustomManifestUrl(source.url) && typeof source.enabled==="boolean") ||
+    m.customSources.length>16))return false;
+  if(Object.hasOwn(m,"customCatalog")) {
+    const custom=m.customCatalog;
+    if(!exactKeys(custom,["sourceId","status","error","writable","items"]) ||
+      !(custom.sourceId===""||wallpaperId(custom.sourceId)) ||
+      !["idle","loading","ready","failed"].includes(custom.status) ||
+      !text(custom.error) || typeof custom.writable!=="boolean" ||
+      !unique(custom.items,item=>exactKeys(item,["id","title","author","license","kind","width","height","bytes"]) &&
+        wallpaperId(item.id) && text(item.title) && text(item.author) && text(item.license) &&
+        ["image","video"].includes(item.kind) && count(item.width) && count(item.height) && count(item.bytes) &&
+        item.width>0 && item.height>0 && item.bytes>0))return false;
+  }
   if (!unique(m.displays, display => exactKeys(display,["id","name","width","height","primary","wallpaperId",
     "state","autoPaused","fit","volume","error"]) && wallpaperDisplay(display.id) && text(display.name) &&
     count(display.width) && count(display.height) && typeof display.primary === "boolean" &&
@@ -131,8 +164,12 @@ function validWallpaperEngagement(m) {
     typeof m.error==="string" && /^[A-Za-z0-9_-]{0,64}$/.test(m.error);
 }
 function validWallpaperCommand(action, fields) {
-  if (["snapshot","refresh","refreshVideos","import","stopAll","cancel","endPreview","endStats"].includes(action)) return exactKeys(fields,[]);
+  if (["snapshot","refresh","refreshVideos","import","importFolder","stopAll","cancel","endPreview","endStats"].includes(action)) return exactKeys(fields,[]);
   if (["download","cancelDownload","remove","preview","applyAll","stats"].includes(action)) return exactKeys(fields,["id"]) && wallpaperId(fields.id);
+  if (action === "sourceAdd") return exactKeys(fields,["name","url"]) && validCustomSourceName(fields.name) && validCustomManifestUrl(fields.url);
+  if (["sourceRemove","sourceRefresh"].includes(action)) return exactKeys(fields,["id"]) && wallpaperId(fields.id);
+  if (action === "sourceEnable") return exactKeys(fields,["id","value"]) && wallpaperId(fields.id) && typeof fields.value==="boolean";
+  if (action === "sourceImport") return exactKeys(fields,["id","itemId"]) && wallpaperId(fields.id) && wallpaperId(fields.itemId);
   if (action === "like") return exactKeys(fields,["id","value"]) && wallpaperId(fields.id) && typeof fields.value==="boolean";
   if (action === "apply") return exactKeys(fields,["id","display"]) && wallpaperId(fields.id) && wallpaperDisplay(fields.display);
   if (["pause","resume","stop"].includes(action)) return exactKeys(fields,["display"]) && wallpaperDisplay(fields.display);

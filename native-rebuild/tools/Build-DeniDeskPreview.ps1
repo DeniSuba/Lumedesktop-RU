@@ -36,11 +36,11 @@ Get-ChildItem -LiteralPath $taskbar -File -Recurse | ForEach-Object {
 $ui=Join-Path $release 'ui'
 # Only the reviewed, modified AGPL application source text is shipped with
 # this preview. Exact unchanged original assets still come from the local install.
-$modifiedUi=@('account.js','app.css','app.js','application-settings.js','clock.js',
+$modifiedUi=@('account.js','app.css','app.js','application-settings.js','bridge.js','clock.js',
  'compact-widget-thumbnails.js','component-settings-commands.js','countdown.js',
  'diagnostics.js','index.html','island-styles.js','localization.js','lume-modal.js',
  'minimize.js','moments.js','notes.js','pages.js','pomodoro.js','russian.js',
- 'settings-account-protocol.js','settings-frame.css','settings-frame.js','titlebar.js',
+ 'settings-account-protocol.js','settings-frame.css','settings-frame.js','state.js','titlebar.js',
  'todo-board.js','todo-common.js','todo-sheet.js','wallpapers.js')
 foreach($relative in (Get-Content -LiteralPath (Join-Path $ui 'payload-manifest.txt'))) {
  if(!$relative){continue}

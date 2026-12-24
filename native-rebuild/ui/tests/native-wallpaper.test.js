@@ -1233,3 +1233,41 @@ test("wallpaper CSP permits only trusted local media mappings and the official C
   assert.match(html,/connect-src 'self' https:\/\/lume-music\.local https:\/\/lume-fonts\.local http:\/\/127\.0\.0\.1:\*;/);
   assert.doesNotMatch(html,/media-src\s+\*|img-src[^;]*https:;/);
 });
+
+test("custom sources use separate exact commands and never send media URLs to the webview",()=>{
+  const sent=[],bridge=createBridge({postMessage:value=>sent.push(value)});
+  assert.equal(bridge.wallpaper("sourceAdd",{name:"Мои обои",url:"https://wallpapers.example.org/catalog.json"}),true);
+  assert.equal(bridge.wallpaper("sourceAdd",{name:"Example",url:"http://example.org/catalog.json"}),false);
+  assert.equal(bridge.wallpaper("sourceAdd",{name:"Example",url:"https://example.org/../catalog.json"}),false);
+  assert.equal(bridge.wallpaper("sourceAdd",{name:"Example",url:"https://static.lumedesktop.com/catalog.json"}),false);
+  assert.equal(bridge.wallpaper("sourceAdd",{name:"Example",url:"https://example.org/catalog.json?secret=1"}),false);
+  assert.equal(bridge.wallpaper("sourceImport",{id:"s-1",itemId:"pic-1",url:"https://example.org/pic.png"}),false);
+  assert.equal(bridge.wallpaper("sourceImport",{id:"s-1",itemId:"pic-1"}),true);
+  assert.equal(bridge.wallpaper("sourceEnable",{id:"s-1",value:false}),true);
+  assert.equal(bridge.wallpaper("importFolder",{}),true);
+  assert.equal(sent.length,4);
+});
+test("custom catalogue snapshots preserve omitted state and render only escaped metadata",()=>{
+  const source={id:"source-1",name:"<svg onload=alert(1)>",url:"https://example.org/catalog.json",enabled:true};
+  const media={id:"photo",title:"<img src=x onerror=alert(1)>",author:"Author",license:"CC BY",kind:"image",width:3840,height:1080,bytes:1024};
+  const catalog={sourceId:source.id,status:"ready",error:"",writable:true,items:[media]};
+  const snapshot=message({customSources:[source],customCatalog:catalog});
+  assert.equal(validHostMessage(snapshot),true);
+  assert.equal(validHostMessage(message({customSources:[{...source,url:"https://127.0.0.1/catalog.json"}]})),false);
+  assert.equal(validHostMessage(message({customCatalog:{...catalog,items:[{...media,mediaUrl:"https://example.org/photo.png"}]}})),false);
+  assert.equal(validHostMessage(message({customCatalog:{...catalog,items:[{...media,width:0}]}})),false);
+  let state=reduce(initialState(),{type:"host",message:snapshot});
+  const partial=message({revision:1}); delete partial.catalog; delete partial.library;
+  state=reduce(state,{type:"host",message:partial});
+  assert.deepEqual(state.wallpaper.customSources,[source]);
+  assert.deepEqual(state.wallpaper.customCatalog,catalog);
+  state=reduce(state,{type:"navigate",view:"wallpaperLocal"});
+  const html=library(state);
+  assert.match(html,/data-wallpaper-action="sourceImport"/);
+  assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html,/<img src=x onerror=/);
+  assert.doesNotMatch(html,/<svg onload=/);
+  assert.doesNotMatch(html,/href="https:\/\/example\.org/);
+  const official=library(reduce(state,{type:"navigate",view:"wallpaperOfficial"}));
+  assert.doesNotMatch(official,/data-wallpaper-custom-sources/);
+});

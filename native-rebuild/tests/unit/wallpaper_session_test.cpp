@@ -247,6 +247,44 @@ struct ImportFixture {
         session.HandlePage(command);
     }
 };
+void CustomSourceLifecycle(const fs::path& base) {
+    ImportFixture fixture(base);
+    fixture.Drop({fixture.Source("retained.jpg").wstring()});
+    const auto revision=State(fixture.session).value("revision",std::uint64_t{0});
+    const auto send=[&](const lume::ui::WallpaperPageCommand& command) {
+        const auto previous=State(fixture.session).value("revision",std::uint64_t{0});
+        fixture.session.HandlePage(command);
+        Expect(Wait([&]{return State(fixture.session).value("revision",std::uint64_t{0})>previous&&
+            !fixture.session.HasWork();}),"custom source command reaches terminal actor snapshot");
+        return State(fixture.session);
+    };
+    lume::ui::WallpaperPageCommand add;
+    add.action=Action::SourceAdd;add.sourceName="Fixture";add.sourceUrl="https://wallpapers.example.org/catalog.json";
+    const auto added=send(add);
+    Expect(added["customSources"].size()==1&&added["customCatalog"]["writable"]==true&&
+        added["revision"].get<std::uint64_t>()>revision,"source visibly persisted");
+    const auto id=added["customSources"][0]["id"].get<std::string>();
+    const auto persisted=Read(fixture.root/"custom-sources.json");
+    Expect(send(add)["error"]=="CUSTOM_SOURCE_SAVE_FAILED"&&Read(fixture.root/"custom-sources.json")==persisted,
+        "duplicate source rejects without rewriting settings");
+    lume::ui::WallpaperPageCommand select;select.action=Action::SourceImport;select.id=id;select.itemId="unlisted";
+    Expect(send(select)["error"]=="CUSTOM_CATALOG_NOT_READY","no arbitrary import outside a refreshed catalogue");
+    select.action=Action::SourceEnable;select.flag=false;
+    const auto disabled=send(select);
+    Expect(disabled["customSources"][0]["enabled"]==false,"source disabled");
+    select.action=Action::SourceRefresh;
+    Expect(send(select)["error"]=="CUSTOM_SOURCE_DISABLED","disabled source cannot fetch");
+    fixture.session.Shutdown();
+    Session reopened(GetModuleHandleW(nullptr),ImportOptions(fixture.root),[](const auto&){});
+    Expect(reopened.Restore()&&Wait([&]{return !reopened.State().empty()&&!reopened.HasWork();}),
+        "reopen custom sources");
+    Expect(State(reopened)["customSources"][0]["id"]==id&&State(reopened)["customSources"][0]["enabled"]==false,
+        "source identity and enabled state survive reopen");
+    select.action=Action::SourceRemove;reopened.HandlePage(select);
+    Expect(Wait([&]{return State(reopened)["customSources"].empty()&&!reopened.HasWork();}),
+        "remove source from settings");
+    Expect(State(reopened)["library"].size()==1,"removing source never deletes local media");
+}
 void MultiFileImport(const fs::path& base) {
     ImportFixture fixture(base);
     const auto image=fixture.Source("photo.jpg","image payload");
@@ -1255,6 +1293,7 @@ int main(int argc,char** argv) {
     run("desktop-coverage",DesktopCoverage);
     run("sign-in-frame-cleanup",SignInFrameCleanup);
     run("multi-file-import",MultiFileImport);
+    run("custom-source-lifecycle",CustomSourceLifecycle);
     run("duplicate-paths",DuplicatePaths);
     run("invalid-files",InvalidFiles);
     run("import-limit",[](const auto& root){ImportLimit(root);});
