@@ -1,5 +1,8 @@
 #include "core/ui/wallpaper_page_protocol.h"
 #include "core/wallpaper/wallpaper_id_policy.h"
+#include "core/wallpaper/catalog.h"
+#include "core/account/security.h"
+#include <algorithm>
 #include "vendor/nlohmann/json.hpp"
 #include <charconv>
 #include <set>
@@ -9,10 +12,9 @@ bool ValidWallpaperId(std::string_view id) noexcept {
     return lume::wallpaper::IsSafeWallpaperId(id);
 }
 std::optional<WallpaperPageCommand> ParseWallpaperPageJson(std::wstring_view input) noexcept {
-    if(input.empty()||input.size()>1024)return {};
+    if(input.empty()||input.size()>4096)return {};
     try {
-        std::string text;text.reserve(input.size());
-        for(const auto c:input){if(static_cast<std::uint32_t>(c)>127)return {};text.push_back(static_cast<char>(c));}
+        const auto text=account::Utf8(input);
         using Json=nlohmann::json;
         std::set<std::string> keys;
         const auto value=Json::parse(text,[&](int depth,Json::parse_event_t event,Json& parsed){
@@ -25,12 +27,21 @@ std::optional<WallpaperPageCommand> ParseWallpaperPageJson(std::wstring_view inp
             value["version"]!=1||value.value("scope",std::string{})!="wallpaper"||
             !value.contains("action")||!value["action"].is_string())return {};
         const auto name=value["action"].get<std::string>();
+        if(name!="sourceAdd" && (input.size()>1024 || std::any_of(input.begin(),input.end(),[](wchar_t ch) {
+            return static_cast<std::uint32_t>(ch)>127;
+        })))return {};
         WallpaperPageCommand command;
-        bool hasId=false,hasDisplay=false,hasValue=false;
+        bool hasId=false,hasDisplay=false,hasValue=false,hasSource=false,hasItem=false;
         if(name=="snapshot")command.action=WallpaperAction::Snapshot;
         else if(name=="refresh")command.action=WallpaperAction::Refresh;
         else if(name=="refreshVideos")command.action=WallpaperAction::RefreshVideos;
         else if(name=="import")command.action=WallpaperAction::Import;
+        else if(name=="importFolder")command.action=WallpaperAction::ImportFolder;
+        else if(name=="sourceAdd"){command.action=WallpaperAction::SourceAdd;hasSource=true;}
+        else if(name=="sourceRemove"){command.action=WallpaperAction::SourceRemove;hasId=true;}
+        else if(name=="sourceEnable"){command.action=WallpaperAction::SourceEnable;hasId=hasValue=true;}
+        else if(name=="sourceRefresh"){command.action=WallpaperAction::SourceRefresh;hasId=true;}
+        else if(name=="sourceImport"){command.action=WallpaperAction::SourceImport;hasId=hasItem=true;}
         else if(name=="stopAll")command.action=WallpaperAction::StopAll;
         else if(name=="cancel")command.action=WallpaperAction::Cancel;
         else if(name=="cancelDownload"){command.action=WallpaperAction::CancelDownload;hasId=true;}
@@ -50,7 +61,18 @@ std::optional<WallpaperPageCommand> ParseWallpaperPageJson(std::wstring_view inp
         else if(name=="volume"){command.action=WallpaperAction::Volume;hasDisplay=hasValue=true;}
         else if(name=="pauseFullscreen"){command.action=WallpaperAction::PauseFullscreen;hasValue=true;}
         else return {};
-        if(value.size()!=3+static_cast<std::size_t>(hasId)+hasDisplay+hasValue)return {};
+        if(value.size()!=3+static_cast<std::size_t>(hasId)+hasDisplay+hasValue+2*hasSource+hasItem)return {};
+        if(hasSource) {
+            if(!value.contains("name")||!value["name"].is_string()||!value.contains("url")||!value["url"].is_string())return {};
+            command.sourceName=value["name"].get<std::string>();
+            command.sourceUrl=value["url"].get<std::string>();
+            if(!wallpaper::ValidCustomSourceName(command.sourceName)||!wallpaper::ValidCustomManifestUrl(command.sourceUrl))return {};
+        }
+        if(hasItem) {
+            if(!value.contains("itemId")||!value["itemId"].is_string())return {};
+            command.itemId=value["itemId"].get<std::string>();
+            if(!ValidWallpaperId(command.itemId))return {};
+        }
         if(hasId) {
             if(!value.contains("id")||!value["id"].is_string())return {};
             command.id=value["id"].get<std::string>();
