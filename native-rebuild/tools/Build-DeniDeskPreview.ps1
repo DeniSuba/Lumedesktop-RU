@@ -11,7 +11,7 @@ function AddFile([string]$relative,[string]$kind,[string]$from) {
  if (!(Test-Path -LiteralPath $from -PathType Leaf)) {throw "Missing build file: $relative"}
  $hash=(Get-FileHash -LiteralPath $from -Algorithm SHA256).Hash.ToLowerInvariant()
  $rows.Add([ordered]@{path=$relative;kind=$kind;sha256=$hash})
- if($kind -eq 'owned') {
+ if($kind -in @('owned','ui-owned')) {
   $dest=Join-Path (Join-Path $Output 'payload') $relative
   New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent)|Out-Null
   Copy-Item -LiteralPath $from -Destination $dest
@@ -34,10 +34,19 @@ Get-ChildItem -LiteralPath $taskbar -File -Recurse | ForEach-Object {
  AddFile ('taskbar-runtime/'+$rel) 'local' $_.FullName
 }
 $ui=Join-Path $release 'ui'
+# Only the reviewed, modified AGPL application source text is shipped with
+# this preview. Exact unchanged original assets still come from the local install.
+$modifiedUi=@('account.js','app.css','app.js','application-settings.js','clock.js',
+ 'compact-widget-thumbnails.js','component-settings-commands.js','countdown.js',
+ 'diagnostics.js','index.html','island-styles.js','localization.js','lume-modal.js',
+ 'minimize.js','moments.js','notes.js','pages.js','pomodoro.js','russian.js',
+ 'settings-account-protocol.js','settings-frame.css','settings-frame.js','titlebar.js',
+ 'todo-board.js','todo-common.js','todo-sheet.js','wallpapers.js')
 foreach($relative in (Get-Content -LiteralPath (Join-Path $ui 'payload-manifest.txt'))) {
  if(!$relative){continue}
  $source=Join-Path $ui $relative
- AddFile ('ui/'+$relative) 'ui' $source
+ $kind=if ($relative -cin $modifiedUi) {'ui-owned'} else {'ui'}
+ AddFile ('ui/'+$relative) $kind $source
 }
 $rows.Add([ordered]@{path='wallpaper-runtime/mpv.exe';kind='player';sha256='3BA74E88277E76E830967BEA421E63492A43603F6950858B1217CC57C2D1A4E5'.ToLowerInvariant()})
 $rows.Add([ordered]@{path='wallpaper-runtime/d3dcompiler_43.dll';kind='player';sha256='4B074A3976399DC735484F5D43D04B519B7BDEE8AC719D9AB8ED6BD4E6BE0345'.ToLowerInvariant()})
