@@ -1,0 +1,45 @@
+name: DeniDesk original release dependency inventory
+on:
+  push:
+    branches: [denidesk-preview-compat]
+    paths: ['.github/workflows/denidesk-original-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Verify and install exact original into disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'LumeSetup-1.1.7.exe'
+          $dst = Join-Path $env:RUNNER_TEMP 'LumeOriginal'
+          $log = Join-Path $env:RUNNER_TEMP 'lume-install.log'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/HloongDev/Lumedesktop/releases/download/v1.1.7/LumeSetup-1.1.7.exe' -OutFile $setup
+          if ((Get-FileHash -LiteralPath $setup).Hash -ne '7042F5E4D62E28837BEB8357E4211D36E720E3E4DC7DCC032A14DFD94177E1FB') { throw 'Official installer digest mismatch' }
+          $sig = Get-AuthenticodeSignature -FilePath $setup
+          Write-Host "Installer signature: $($sig.Status)"
+          if ($sig.Status -ne 'Valid') { throw 'Original installer signature did not validate' }
+          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=','/LUMEUPDATE=0',('/DIR="' + $dst + '"'),('/LOG="' + $log + '"')) -PassThru -Wait
+          if ($p.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log -Tail 30 }; throw "Original setup exit $($p.ExitCode)" }
+          if (Get-Process LumeShell -ErrorAction SilentlyContinue) { throw 'Unexpected original shell launch' }
+          if (!(Test-Path "$dst/taskbar-runtime/SHA256SUMS.txt")) { throw 'Official install is missing taskbar runtime' }
+          $roots = @(Get-ChildItem -LiteralPath $dst -File | Where-Object Name -like 'WebView2*')
+          foreach ($dir in 'taskbar-runtime','wallpaper-runtime','ui','ui-recovery') {
+            if (Test-Path "$dst/$dir") { $roots += @(Get-ChildItem -LiteralPath "$dst/$dir" -File -Recurse) }
+          }
+          $rows = foreach ($f in $roots) {
+            [ordered]@{path=$f.FullName.Substring($dst.Length+1).Replace('\','/');sha256=(Get-FileHash -LiteralPath $f.FullName).Hash.ToLowerInvariant();size=$f.Length}
+          }
+          $rows | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$env:RUNNER_TEMP/original-inventory.json" -Encoding utf8
+          Write-Host "Verified taskbar manifest: $((Get-FileHash "$dst/taskbar-runtime/SHA256SUMS.txt").Hash)"
+          $rows | Where-Object { $_.path -like 'taskbar-runtime/*' } | ConvertTo-Json -Depth 4
+      - name: Upload hashes only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: original-v1.1.7-inventory
+          path: ${{ runner.temp }}/original-inventory.json
+          retention-days: 7
+          if-no-files-found: error
