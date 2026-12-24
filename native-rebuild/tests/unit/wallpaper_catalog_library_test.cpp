@@ -277,6 +277,43 @@ void WriteText(const std::filesystem::path& path, const std::string& value) {
     output << value;
     Expect(bool(output), "write recovery fixture");
 }
+void CustomLibraryAttribution(const std::filesystem::path& base) {
+    const auto root = base / "custom-library";
+    const auto file = base / "verified-transport-fixture.mp4";
+    WriteText(file, "abc"); // no playback; exercises the verified-import metadata contract
+    CustomCatalogItem entry;
+    entry.media.id = "external-id";
+    entry.media.title = "Catalog title";
+    entry.media.kind = MediaKind::Video;
+    entry.media.mediaUrl = "https://wallpapers.example.org/media/fixture.mp4";
+    entry.media.width = 5120; entry.media.height = 1440; entry.media.sizeBytes = 3;
+    entry.media.sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    entry.author = "Example author"; entry.license = "CC-BY-4.0";
+    Library library(root.u8string());
+    Expect(library.Load().ok, "empty custom library");
+    auto imported = library.ImportVerifiedCustom(file.u8string(), entry);
+    Expect(imported.ok && imported.id != entry.media.id, "custom import gets independent local identity");
+    Library reopened(root.u8string());
+    Expect(reopened.Load().ok && reopened.Items().size() == 1, "custom attribution survives library restart");
+    const auto local = reopened.Find(imported.id);
+    Expect(local && local->imported && !local->protectedMedia && local->item.mediaUrl.empty() &&
+        local->item.title == entry.media.title && local->item.width == 5120 && local->item.height == 1440 &&
+        local->item.sha256 == entry.media.sha256 && local->author == entry.author && local->license == entry.license &&
+        local->sourceUrl == entry.media.mediaUrl, "custom metadata retained separately from local and official playback URLs");
+    Expect(reopened.ResolvePlayablePath(imported.id).ok && FileText(std::filesystem::u8path(imported.path)) == "abc",
+        "custom import preserves its verified local bytes");
+    auto invalid = entry; invalid.license = "unknown";
+    Expect(!reopened.ImportVerifiedCustom(file.u8string(), invalid).ok && reopened.Items().size() == 1,
+        "unlicensed source cannot be registered as a custom catalogue import");
+    invalid = entry; invalid.media.sizeBytes = 4;
+    Expect(!reopened.ImportVerifiedCustom(file.u8string(), invalid).ok && reopened.Items().size() == 1,
+        "registered size must agree with local file");
+    const auto manifest = root / "library.json";
+    auto malformed = Json::parse(FileText(manifest));
+    malformed["items"][0]["source"]["url"] = "https://static.lumedesktop.com/lume/test.mp4";
+    WriteText(manifest, malformed.dump());
+    Expect(!reopened.Load().ok && reopened.Items().size() == 1, "invalid stored custom attribution leaves previous library snapshot intact");
+}
 void LibraryBackupRecovery(const std::filesystem::path& base) {
     const auto root = base / "recovery";
     const auto source = base / "recovery-source.mp4";
@@ -573,6 +610,7 @@ int main() {
             std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(base);
     LibraryLifecycle(base);
+    CustomLibraryAttribution(base);
     LibraryRegistrationOwnership(base);
     LibraryRegistrationFailureCleansDownloadedFile(base);
     LibraryReplacementCleansOldFile(base);
