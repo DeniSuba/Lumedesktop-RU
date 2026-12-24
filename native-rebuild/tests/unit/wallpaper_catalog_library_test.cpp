@@ -31,6 +31,47 @@ Json Item() {
         {"thumbnailUrl", "https://static.lumedesktop.com/lume/forest.jpg"},
         {"downloadUrl", "https://static.lumedesktop.com/lume/forest.mp4"}};
 }
+void CustomCatalogValidation() {
+    const std::string manifest = "https://wallpapers.example.org/catalog.json";
+    Json item{{"id", "field"}, {"title", "Field"}, {"author", "Example author"},
+        {"license", "CC0-1.0"}, {"mediaUrl", "https://wallpapers.example.org/media/field.png"},
+        {"width", 5120}, {"height", 1440}, {"sizeBytes", 3},
+        {"sha256", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}};
+    const auto parse = [&](const Json& value) {
+        return ParseCustomCatalog(Json{{"version", 1}, {"wallpapers", Json::array({value})}}.dump(), manifest);
+    };
+    auto parsed = parse(item);
+    Expect(parsed.error.empty() && parsed.items.size() == 1 && parsed.items[0].author == "Example author" &&
+        parsed.items[0].license == "CC0-1.0" && parsed.items[0].media.width == 5120 &&
+        parsed.items[0].media.height == 1440 && parsed.items[0].media.kind == MediaKind::Image,
+        "custom manifest retains license, attribution and panoramic dimensions");
+    auto video = item; video["mediaUrl"] = "https://wallpapers.example.org/media/field.webm";
+    Expect(parse(video).error.empty() && parse(video).items[0].media.kind == MediaKind::Video,
+        "custom video is a file, not executable wallpaper");
+    for (const auto* url : {"https://evil.example.org/media/field.png", "http://wallpapers.example.org/media/field.png",
+        "https://wallpapers.example.org:444/media/field.png", "https://user@wallpapers.example.org/media/field.png",
+        "https://wallpapers.example.org/media/../field.png", "https://wallpapers.example.org/media/%2e%2e/field.png",
+        "https://wallpapers.example.org/media/field.png?token=secret", "https://wallpapers.example.org/media/field.html",
+        "https://wallpapers.example.org/media/field.exe", "https://wallpapers.example.org/media/field.svg"}) {
+        auto invalid = item; invalid["mediaUrl"] = url;
+        Expect(!parse(invalid).error.empty(), "cross-origin, credentials, scripts and unsafe paths are rejected");
+    }
+    for (const auto* url : {"https://127.0.0.1/catalog.json", "https://0x7f.0.0.0x1/catalog.json",
+        "https://localhost/catalog.json", "https://host.local/catalog.json", "https://static.lumedesktop.com/catalog.json",
+        "https://lume-12345-1444884137.cos.ap-nanjing.myqcloud.com/catalog.json"})
+        Expect(CustomCatalogOrigin(url).empty(), "custom selection cannot masquerade as official or address a local literal");
+    auto invalid = item; invalid["license"] = "unknown";
+    Expect(!parse(invalid).error.empty(), "license declaration is mandatory");
+    invalid = item; invalid["sha256"] = "bad";
+    Expect(!parse(invalid).error.empty(), "custom media requires a complete digest");
+    invalid = item; invalid["width"] = 0;
+    Expect(!parse(invalid).error.empty(), "custom catalog requires actual dimensions");
+    auto duplicate = item; duplicate["id"] = "FIELD";
+    Expect(!ParseCustomCatalog(Json{{"version", 1}, {"wallpapers", Json::array({item, duplicate})}}.dump(), manifest).error.empty(),
+        "case-insensitive IDs cannot collide");
+    Expect(!ParseCatalog(Json{{"wallpapers", Json::array({item})}}.dump()).error.empty(),
+        "custom source is never parsed by official protected library");
+}
 void CatalogValidation() {
     auto json = Json{{"wallpapers", Json::array({Item()})}};
     auto result = ParseCatalog(json.dump());
@@ -523,6 +564,7 @@ void HiddenOfficialDownloadsRemainAvailable(const std::filesystem::path& base) {
 }
 int main() {
     CatalogValidation();
+    CustomCatalogValidation();
     CatalogPresentationValidation();
     OfficialCatalogPolicyPreservesMedia();
     const auto fixtureRoot = std::filesystem::absolute(std::filesystem::current_path() / "build-artifacts" / "fixtures");
