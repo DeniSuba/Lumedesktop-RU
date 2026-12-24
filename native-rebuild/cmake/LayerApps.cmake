@@ -103,3 +103,19 @@ add_custom_target(lume-taskbar-assets ALL
     -DTASKBAR_DESTINATION=${CMAKE_BINARY_DIR}/taskbar-runtime
     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageTaskbar.cmake)
 add_dependencies(LumeShell lume-taskbar-assets)
+
+# DeniDesk preview update staging: independent of the upstream installer.
+add_library(denidesk-update-stage STATIC
+  platform/windows/denidesk_update_stage.cpp
+  core/application_settings/update_policy.cpp)
+target_include_directories(denidesk-update-stage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(denidesk-update-stage PUBLIC cxx_std_17)
+target_compile_definitions(denidesk-update-stage PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(denidesk-update-stage PRIVATE bcrypt)
+lume_enable_native_warnings(denidesk-update-stage)
+if(BUILD_TESTING)
+  add_executable(denidesk-update-stage-test tests/unit/denidesk_update_stage_test.cpp)
+  target_link_libraries(denidesk-update-stage-test PRIVATE denidesk-update-stage)
+  target_compile_definitions(denidesk-update-stage-test PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  lume_enable_native_warnings(denidesk-update-stage-test)
+endif()
