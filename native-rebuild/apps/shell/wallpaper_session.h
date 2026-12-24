@@ -68,6 +68,9 @@ struct WallpaperSessionOptions {
     // Isolated catalog fixtures can pause between the video and image lists.
     std::function<lume::wallpaper::CatalogResult(const std::atomic<bool>&,
         const std::function<void(const lume::wallpaper::CatalogResult&)>&)> verificationCatalogFetch;
+    // Isolated custom-catalogue tests map declared HTTPS URLs to loopback fixtures.
+    // Ignored in production; the transport separately requires loopback.
+    std::function<std::string(std::string_view)> verificationCustomFixtureUrl;
     // Isolated cleanup fixtures supply Windows' wallpaper references without changing them.
     std::function<std::optional<std::vector<std::wstring>>()> verificationSystemWallpaperPaths;
 };

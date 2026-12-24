@@ -237,7 +237,9 @@ function customSourcePanel(state,collection) {
   const records=items.slice(0,100).map(item=>`<li class="wallpaper-custom-source"><div><strong>${h(item.title)}</strong><small>${h(`${item.width}×${item.height} · ${wallpaperBytes(item.bytes)} · ${item.author} · ${item.license}`)}</small></div>
     <button type="button" class="wallpaper-retry" data-wallpaper-action="sourceImport" data-wallpaper-id="${h(catalog.sourceId)}" data-source-item="${h(item.id)}"${disabled(locked)}>${t("导入","Import","Импортировать")}</button></li>`).join("");
   const selected=sources.find(source=>source.id===catalog.sourceId);
+  const customBusy=["loading","importing"].includes(catalog.status);
   const feedback=catalog.status==="loading"?t("正在读取目录…","Reading catalogue…","Загрузка каталога…"):
+    catalog.status==="importing"?t("正在导入…","Importing…","Импорт обоев…"):
     catalog.error?wallpaperError(catalog.error):catalog.status==="ready"?t("已加载目录","Catalogue loaded","Каталог загружен"):"";
   return `<details class="wallpaper-custom-panel" data-wallpaper-custom-sources>
   <summary>${t("自定义壁纸来源","Custom wallpaper sources","Собственные источники обоев")}</summary>
@@ -250,6 +252,7 @@ function customSourcePanel(state,collection) {
   </div>
   ${rows?`<ul class="wallpaper-custom-list">${rows}</ul>`:""}
   ${feedback?`<p role="status">${h(selected?selected.name+": ":"")}${h(feedback)}</p>`:""}
+  ${customBusy?`<button type="button" class="wallpaper-retry" data-wallpaper-action="cancel">${t("取消","Cancel","Отмена")}</button>`:""}
   ${catalog.status==="ready"?`<ul class="wallpaper-custom-list">${records}</ul>${items.length>100?`<p>${t("请缩小搜索范围","Refine your search to see more results","Уточни поиск для просмотра остальных результатов")}</p>`:""}${!items.length?`<p>${t("未找到匹配结果","No matching items","Нет подходящих обоев")}</p>`:""}`:""}
   </details>`;
 }

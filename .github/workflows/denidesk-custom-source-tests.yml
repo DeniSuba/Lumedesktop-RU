@@ -19,7 +19,7 @@ jobs:
         shell: pwsh
         run: |
           node --test --test-name-pattern='custom sources|custom catalogue|spanning|screen target menu|wallpaper resolution search' tests/native-wallpaper.test.js
-      - name: Build and verify independent core protocol and owning actor
+      - name: Build and verify real custom source actor transport and core protocol
         working-directory: native-rebuild
         shell: cmd
         run: |

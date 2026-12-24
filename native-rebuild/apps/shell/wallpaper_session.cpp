@@ -1234,6 +1234,10 @@ struct WallpaperSession::Impl {
             });
         });
     }
+    std::string CustomFixtureUrl(std::string_view url)const {
+        return options.verification&&options.verificationCustomFixtureUrl?
+            options.verificationCustomFixtureUrl(url):std::string{};
+    }
     void CustomSourceCommand(const ui::WallpaperPageCommand& command,std::uint64_t requestCancellation) {
         if(networkBusy){error="WALLPAPER_BUSY";Publish();return;}
         if(!customWritable||!writable){error="CUSTOM_SOURCE_SAVE_FAILED";Publish();return;}
@@ -1268,9 +1272,12 @@ struct WallpaperSession::Impl {
             cancel=false;networkBusy=true;customSourceId=source.id;customItems.clear();
             customStatus="loading";customError.clear();customDirty=true;Publish();
             network=std::thread([this,source,requestCancellation] {
+                const auto fixture=CustomFixtureUrl(source.url);
                 auto result=(stopping||cancel||requestCancellation!=operationCancellation)
                     ?lume::wallpaper::CustomCatalogResult{{},"WALLPAPER_CANCELLED"}
-                    :net::FetchCustomCatalog(source.url,cancel);
+                    :options.verification&&fixture.empty()?
+                        lume::wallpaper::CustomCatalogResult{{},"CUSTOM_SOURCE_FIXTURE_REQUIRED"}:
+                        net::FetchCustomCatalog(source.url,cancel,fixture);
                 Complete([this,result=std::move(result),requestCancellation]() mutable {
                     if(network.joinable())network.join();
                     networkBusy=false;
@@ -1289,12 +1296,15 @@ struct WallpaperSession::Impl {
             [&](const auto& entry){return entry.media.id==command.itemId;});
         if(item==customItems.end()){error="CUSTOM_CATALOG_NOT_FOUND";Publish();return;}
         if(network.joinable())network.join();
-        cancel=false;networkBusy=true;Publish();
+        cancel=false;networkBusy=true;customStatus="importing";customError.clear();customDirty=true;Publish();
         network=std::thread([this,source,item=*item,requestCancellation] {
             std::string failure;
             if(stopping||cancel||requestCancellation!=operationCancellation)failure="WALLPAPER_CANCELLED";
             else {
-                const auto downloaded=net::DownloadCustomMedia(source.url,item,options.root,cancel);
+                const auto fixture=CustomFixtureUrl(item.media.mediaUrl);
+                const auto downloaded=options.verification&&fixture.empty()?
+                    net::DownloadResult{false,false,{},"CUSTOM_SOURCE_FIXTURE_REQUIRED",0}:
+                    net::DownloadCustomMedia(source.url,item,options.root,cancel,fixture);
                 if(!downloaded.ok)failure=downloaded.error;
                 else {
                     // This is the exclusively-created verified staging file, never a catalogue URL.
@@ -1316,9 +1326,10 @@ struct WallpaperSession::Impl {
             }
             Complete([this,failure=std::move(failure)] {
                 if(network.joinable())network.join();
-                networkBusy=false;
+                networkBusy=false;customStatus="ready";customDirty=true;
                 const auto refreshed=library.Load();
                 error=!failure.empty()?failure:refreshed.ok?std::string{}:refreshed.error;
+                customError=error;
                 if(refreshed.ok){catalogDirty=true;libraryDirty=true;}
                 Publish();
             });

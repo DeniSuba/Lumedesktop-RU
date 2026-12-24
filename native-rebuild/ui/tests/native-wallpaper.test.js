@@ -1268,6 +1268,9 @@ test("custom catalogue snapshots preserve omitted state and render only escaped 
   assert.doesNotMatch(html,/<img src=x onerror=/);
   assert.doesNotMatch(html,/<svg onload=/);
   assert.doesNotMatch(html,/href="https:\/\/example\.org/);
+  const importing=message({revision:2,status:"busy",customCatalog:{...catalog,status:"importing"}});
+  assert.equal(validHostMessage(importing),true);
+  assert.match(library(reduce(state,{type:"host",message:importing})),/data-wallpaper-action="cancel"/);
   const official=library(reduce(state,{type:"navigate",view:"wallpaperOfficial"}));
   assert.doesNotMatch(official,/data-wallpaper-custom-sources/);
 });

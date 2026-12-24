@@ -132,7 +132,7 @@ function validWallpaperState(m) {
     const custom=m.customCatalog;
     if(!exactKeys(custom,["sourceId","status","error","writable","items"]) ||
       !(custom.sourceId===""||wallpaperId(custom.sourceId)) ||
-      !["idle","loading","ready","failed"].includes(custom.status) ||
+      !["idle","loading","importing","ready","failed"].includes(custom.status) ||
       !text(custom.error) || typeof custom.writable!=="boolean" ||
       !unique(custom.items,item=>exactKeys(item,["id","title","author","license","kind","width","height","bytes"]) &&
         wallpaperId(item.id) && text(item.title) && text(item.author) && text(item.license) &&

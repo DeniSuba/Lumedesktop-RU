@@ -2,6 +2,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include "platform/windows/wallpaper/download.h"
+#include "apps/shell/wallpaper_session.h"
 #include "vendor/nlohmann/json.hpp"
 
 #include <atomic>
@@ -416,6 +417,85 @@ void CustomSourceTransfers(const std::filesystem::path& base) {
             "custom catalogue redirect also rejected");
     }
     Expect(std::filesystem::is_empty(scratch), "all unsuccessful custom transfers leave no temporary files");
+    // Exercise the real owning actor, WinHTTP transport, verified staging and
+    // persistent library together. Only the test HTTPS->loopback mapping differs.
+    {
+        namespace fs = std::filesystem;
+        using Session = lume::shell::WallpaperSession;
+        using Action = lume::ui::WallpaperAction;
+        using Command = lume::ui::WallpaperPageCommand;
+        const auto root=base/"custom-actor";
+        fs::create_directories(root);
+        Server manifestServer({Response(manifest,200,"application/json")});
+        auto corrupted=bytes;corrupted.back()^=1;
+        Server mediaServer({Response(corrupted,200,"image/png"),Response(bytes,200,"image/png")});
+        lume::shell::WallpaperSessionOptions options;
+        options.root=root.u8string();options.executable=(root/"not-a-player.exe").wstring();options.verification=true;
+        options.verificationCustomFixtureUrl=[&](std::string_view url) {
+            if(url==source)return manifestServer.Url();
+            if(url=="https://wallpapers.example.org/media/fixture.png")return mediaServer.Url();
+            return std::string{};
+        };
+        const auto state=[](const Session& session) {
+            const auto snapshot=session.State();
+            return snapshot.empty()?Json::object():Json::parse(snapshot.begin(),snapshot.end());
+        };
+        const auto wait=[](const std::function<bool()>& condition) {
+            const auto deadline=GetTickCount64()+5000;
+            do {
+                MSG message{};
+                while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) {
+                    TranslateMessage(&message);DispatchMessageW(&message);
+                }
+                if(condition())return true;
+                Sleep(5);
+            }while(GetTickCount64()<deadline);
+            return false;
+        };
+        Session session(GetModuleHandleW(nullptr),options,[](const auto&){});
+        Expect(session.Restore()&&wait([&]{return !session.State().empty()&&!session.HasWork();}),"initialize isolated custom actor");
+        const auto send=[&](const Command& command) {
+            const auto revision=state(session).value("revision",std::uint64_t{0});
+            session.HandlePage(command);
+            Expect(wait([&]{return state(session).value("revision",std::uint64_t{0})>revision&&!session.HasWork();}),
+                "custom transfer reaches terminal actor snapshot");
+            return state(session);
+        };
+        Command command;command.action=Action::SourceAdd;command.sourceName="Fixture";command.sourceUrl=source;
+        const auto added=send(command);
+        Expect(added["customSources"].size()==1,"save synthetic HTTPS source");
+        command={};command.id=added["customSources"][0]["id"].get<std::string>();command.action=Action::SourceRefresh;
+        const auto loaded=send(command);
+        Expect(loaded["customCatalog"]["status"]=="ready"&&loaded["customCatalog"]["items"].size()==1&&
+            !loaded["customCatalog"]["items"][0].contains("mediaUrl")&&manifestServer.requests==1,
+            "refresh through actor; no raw media URL in WebView snapshot");
+        command.action=Action::SourceImport;command.itemId="unlisted";
+        Expect(send(command)["error"]=="CUSTOM_CATALOG_NOT_FOUND"&&mediaServer.requests==0,
+            "actor rejects unlisted item before network request");
+        command.itemId="fixture";
+        auto rejected=send(command);
+        Expect(rejected["error"]=="WALLPAPER_SHA256_MISMATCH"&&rejected["library"].empty()&&mediaServer.requests==1,
+            "corrupt download cannot reach persistent library");
+        const auto imported=send(command);
+        Expect(imported["error"]==""&&imported["library"].size()==1&&mediaServer.requests==2&&
+            imported["library"][0]["official"]==false&&imported["library"][0]["author"]=="Synthetic test"&&
+            imported["library"][0]["license"]=="CC0-1.0"&&imported["library"][0]["width"]==1,
+            "verified download reaches local library and attribution snapshot");
+        const auto localId=imported["library"][0]["id"].get<std::string>();
+        Expect(!session.IsOfficialId(localId),"custom import cannot be classified as official");
+        for(const auto& entry:fs::directory_iterator(root))
+            Expect(entry.path().filename().u8string().rfind("custom-source-",0)!=0,"verified staging removed after transfer");
+        command.action=Action::SourceRemove;command.itemId.clear();
+        Expect(send(command)["customSources"].empty()&&state(session)["library"].size()==1,"source removal preserves downloaded media");
+        session.Shutdown();
+        Session reopened(GetModuleHandleW(nullptr),options,[](const auto&){});
+        Expect(reopened.Restore()&&wait([&]{return !reopened.State().empty()&&!reopened.HasWork();}),"reload custom library");
+        const auto persisted=state(reopened);
+        Expect(persisted["customSources"].empty()&&persisted["library"].size()==1&&
+            persisted["library"][0]["id"]==localId&&persisted["library"][0]["license"]=="CC0-1.0",
+            "local identity and attribution survive restart and source removal");
+        reopened.Shutdown();
+    }
 }
 void OfficialCatalogPresentation() {
     using Json = nlohmann::json;
