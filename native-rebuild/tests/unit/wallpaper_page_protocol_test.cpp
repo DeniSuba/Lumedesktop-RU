@@ -12,6 +12,16 @@ void Expect(bool value,const char* why) {
 int main() {
     const auto source=ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"sourceAdd","name":"Мои обои","url":"https://wallpapers.example.org/catalog.json"})");
     Expect(source&&source->action==WallpaperAction::SourceAdd&&source->sourceName==u8"Мои обои", "explicit Unicode source title and validated manifest URL");
+    const auto unicode=ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"sourceAdd","name":"Обои 🌅","url":"https://wallpapers.example.org/catalog.json"})");
+    Expect(unicode&&unicode->sourceName==u8"Обои \U0001F305","supplementary Unicode source title");
+    std::wstring malformed=LR"({"version":1,"scope":"wallpaper","action":"sourceAdd","name":"X)";
+    malformed+=static_cast<wchar_t>(0xd800);
+    malformed+=LR"(","url":"https://wallpapers.example.org/catalog.json"})";
+    Expect(!ParseWallpaperPageJson(malformed),"reject malformed Unicode source title");
+    std::wstring embeddedNul=LR"({"version":1,"scope":"wallpaper","action":"snapshot"})";
+    embeddedNul+=L'\0';
+    embeddedNul+=L"extra";
+    Expect(!ParseWallpaperPageJson(embeddedNul),"reject embedded NUL and hidden trailing input");
     const auto selection=ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"sourceImport","id":"source-1","itemId":"fixture"})");
     Expect(selection&&selection->action==WallpaperAction::SourceImport&&selection->id=="source-1"&&selection->itemId=="fixture", "custom import selects only stored source and catalog IDs");
     Expect(ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"importFolder"})").has_value(),"folder import invokes a native picker");

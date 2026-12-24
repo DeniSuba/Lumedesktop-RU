@@ -1,7 +1,6 @@
 #include "core/ui/wallpaper_page_protocol.h"
 #include "core/wallpaper/wallpaper_id_policy.h"
 #include "core/wallpaper/catalog.h"
-#include "core/account/security.h"
 #include <algorithm>
 #include "vendor/nlohmann/json.hpp"
 #include <charconv>
@@ -14,10 +13,20 @@ bool ValidWallpaperId(std::string_view id) noexcept {
 std::optional<WallpaperPageCommand> ParseWallpaperPageJson(std::wstring_view input) noexcept {
     if(input.empty()||input.size()>4096)return {};
     try {
-        const auto text=account::Utf8(input);
+        // The WebView supplies UTF-16 on Windows. Reject malformed scalars before
+        // using the JSON library's platform-independent wide input adapter.
+        for(std::size_t i=0;i<input.size();++i) {
+            const auto c=static_cast<std::uint32_t>(input[i]);
+            if(c==0 || c>0x10ffff)return {};
+            if(c>=0xd800 && c<=0xdbff) {
+                if constexpr(sizeof(wchar_t)==2) {
+                    if(++i==input.size() || input[i]<0xdc00 || input[i]>0xdfff)return {};
+                } else return {};
+            } else if(c>=0xdc00 && c<=0xdfff)return {};
+        }
         using Json=nlohmann::json;
         std::set<std::string> keys;
-        const auto value=Json::parse(text,[&](int depth,Json::parse_event_t event,Json& parsed){
+        const auto value=Json::parse(input.begin(),input.end(),[&](int depth,Json::parse_event_t event,Json& parsed){
             if(depth>1)throw std::runtime_error("nested wallpaper command");
             if(event==Json::parse_event_t::key&&!keys.insert(parsed.get<std::string>()).second)
                 throw std::runtime_error("duplicate wallpaper key");
