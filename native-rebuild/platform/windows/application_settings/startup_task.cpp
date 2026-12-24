@@ -38,7 +38,7 @@ bool Connect(ComPtr<ITaskService>& service, ComPtr<ITaskFolder>& root) {
 std::wstring StartupTaskName() {
     // One task per Windows user: the task namespace is shared by the machine.
     const auto user = UserName();
-    return user.empty() ? std::wstring{} : L"Lume Startup (" + user + L")";
+    return user.empty() ? std::wstring{} : L"DeniDesk Startup (" + user + L")";
 }
 
 bool EnsureStartupTask(const std::wstring& executable, const std::wstring& arguments) {
@@ -55,8 +55,8 @@ bool EnsureStartupTask(const std::wstring& executable, const std::wstring& argum
 
         ComPtr<IRegistrationInfo> info;
         if (SUCCEEDED(task->get_RegistrationInfo(&info))) {
-            info->put_Author(_bstr_t(L"Lume"));
-            info->put_Description(_bstr_t(L"Starts Lume and its wallpaper as soon as you sign in."));
+            info->put_Author(_bstr_t(L"DeniDesk"));
+            info->put_Description(_bstr_t(L"Starts DeniDesk and its wallpaper as soon as you sign in."));
         }
         ComPtr<IPrincipal> principal;
         if (FAILED(task->get_Principal(&principal)) ||
@@ -122,7 +122,7 @@ bool RunEntryDisabledByUser() {
             0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) return false;
     BYTE data[16]{};
     DWORD size = sizeof(data), type = 0;
-    const bool read = RegQueryValueExW(key, L"Lume", nullptr, &type, data, &size) == ERROR_SUCCESS &&
+    const bool read = RegQueryValueExW(key, L"DeniDesk", nullptr, &type, data, &size) == ERROR_SUCCESS &&
                       type == REG_BINARY && size >= 1;
     RegCloseKey(key);
     return read && (data[0] & 1) != 0;

@@ -5,10 +5,10 @@
 namespace lume::application_settings {
 Service::Service(IPreferencesFile& file, IStartupRegistration& startup, std::wstring executable,
                  std::function<bool(const Preferences::PerformanceSettings&)> apply,
-                 const Cancellation* cancellation, bool restoreStartup, std::string_view firstRunLanguage)
+                 const Cancellation* cancellation, bool restoreStartup, std::string_view firstRunLanguage, bool previewFirstRun)
     : file_(file), startup_(startup), executable_(std::move(executable)), command_(StartupCommand(executable_)),
       applyPerformanceSettings_(std::move(apply)), cancellation_(cancellation), restoreStartup_(restoreStartup),
-      firstRunLanguage_(IsSupportedLanguage(firstRunLanguage) ? firstRunLanguage : "zh-CN") {}
+      firstRunLanguage_(IsSupportedLanguage(firstRunLanguage) ? firstRunLanguage : "zh-CN"), previewFirstRun_(previewFirstRun) {}
 void Service::RefreshError() {
     state_.error = !performanceRuntimeError_.empty() ? performanceRuntimeError_
         : !startupRuntimeError_.empty() ? startupRuntimeError_ : operationError_;
@@ -42,6 +42,7 @@ bool Service::LoadPreferences() {
         else if (loaded.status == ReadStatus::Missing) {
             initializeAutostart_ = true;
             state_.preferences.language = firstRunLanguage_;
+            if(previewFirstRun_) { state_.preferences.autostart=false; state_.preferences.updateReminders=false; }
         }
         else if (loaded.status == ReadStatus::Loaded) {
             const auto decoded = DecodePreferences(loaded.bytes);

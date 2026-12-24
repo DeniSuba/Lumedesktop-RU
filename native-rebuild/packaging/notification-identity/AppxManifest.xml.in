@@ -10,8 +10,8 @@
   <Identity Name="@LUME_NOTIFICATION_IDENTITY_NAME@" Publisher="@LUME_NOTIFICATION_IDENTITY_PUBLISHER_XML@"
             Version="@LUME_NOTIFICATION_IDENTITY_VERSION@" ProcessorArchitecture="neutral" />
   <Properties>
-    <DisplayName>Lume</DisplayName>
-    <PublisherDisplayName>Lume</PublisherDisplayName>
+    <DisplayName>DeniDesk</DisplayName>
+    <PublisherDisplayName>DeniDesk</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
     <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
@@ -30,7 +30,7 @@
   <Applications>
     <Application Id="@LUME_NOTIFICATION_IDENTITY_APP_ID@" Executable="LumeShell.exe"
                  uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
-      <uap:VisualElements AppListEntry="none" DisplayName="Lume" Description="Lume desktop notification identity"
+      <uap:VisualElements AppListEntry="none" DisplayName="DeniDesk" Description="DeniDesk desktop notification identity"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>

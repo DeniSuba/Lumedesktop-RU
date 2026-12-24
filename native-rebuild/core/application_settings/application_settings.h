@@ -159,7 +159,7 @@ public:
     Service(IPreferencesFile& file, IStartupRegistration& startup, std::wstring executable,
             std::function<bool(const Preferences::PerformanceSettings&)> applyPerformanceSettings,
             const Cancellation* cancellation = nullptr,
-            bool restoreStartup = true, std::string_view firstRunLanguage = "zh-CN");
+            bool restoreStartup = true, std::string_view firstRunLanguage = "zh-CN", bool previewFirstRun = false);
     template <typename LegacyApply,
               std::enable_if_t<std::is_invocable_r_v<bool, LegacyApply&, bool>, int> = 0>
     Service(IPreferencesFile& file, IStartupRegistration& startup, std::wstring executable,
@@ -216,6 +216,7 @@ private:
     bool initializeAutostart_ = false;
     bool restoreStartup_ = true;
     std::string firstRunLanguage_;
+    bool previewFirstRun_ = false;
     bool restored_ = false;
     bool writable_ = false;
     bool compatibleUpdate_ = false;

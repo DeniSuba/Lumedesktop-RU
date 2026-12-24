@@ -55,7 +55,7 @@ int Fixture(const std::wstring& mode, const fs::path& marker) {
         return 9;
     }
     WNDCLASSW klass{}; klass.lpfnWndProc = DefWindowProcW;
-    klass.hInstance = GetModuleHandleW(nullptr); klass.lpszClassName = L"LumeNativeApplicationTray";
+    klass.hInstance = GetModuleHandleW(nullptr); klass.lpszClassName = L"DeniDeskNativeApplicationTray";
     if (!RegisterClassW(&klass)) return 3;
     const auto window = CreateWindowW(klass.lpszClassName, L"isolated", WS_POPUP, 0, 0, 0, 0,
         nullptr, nullptr, klass.hInstance, nullptr);

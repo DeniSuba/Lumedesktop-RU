@@ -100,6 +100,11 @@ int main(int argc, char** argv) {
         auto inert = windows::CreateApplicationUpdateInstaller(true);Cancellation cancellation;
         Check(inert->Download(release, cancellation, {}).error == "update-verification" &&
               inert->Launch({L"C:\\unknown.exe",{}}, release,L"C:\\Lume") == "update-verification", "verification adapter never downloads or runs software");
+        { ApplicationSettingsOptions options;options.verification=true;options.testPorts.preferencesFile=std::make_shared<File>();options.testPorts.startup=std::make_shared<Startup>();options.testPorts.executablePath=L"C:\\DeniDesk\\LumeShell.exe";
+          ApplicationSettingsSession session(nullptr,options,{},[](bool){return true;});
+          Check(session.RequestUpdateCheck(true)&&Pump([&]{return !session.HasWork();}),"fork update check completes locally");
+          Check(nlohmann::json::parse(session.State())["error"]=="update-disabled","fork cannot fetch upstream installer");
+          session.JoinShutdown(); }
         Pipeline(false,false,false);Pipeline(true,false,false);Pipeline(false,true,false);Pipeline(false,false,true);
         if (argc > 1 && std::string(argv[1]) == "--live") {
             auto live = release;

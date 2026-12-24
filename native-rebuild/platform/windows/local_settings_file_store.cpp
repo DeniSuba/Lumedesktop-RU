@@ -70,7 +70,7 @@ namespace {
 namespace fs = std::filesystem;
 bool Writable(const std::filesystem::path& folder);
 // The active and requested paths must survive a move of the settings file.
-constexpr wchar_t DataKey[] = L"Software\\Lume";
+constexpr wchar_t DataKey[] = L"Software\\DeniDesk";
 constexpr wchar_t DataValue[] = L"DataDirectory";
 constexpr wchar_t PendingValue[] = L"PendingDataDirectory";
 constexpr wchar_t AccountValue[] = L"AccountDirectory";
@@ -104,7 +104,7 @@ std::filesystem::path LegacyDataRoot() {
     wchar_t value[32768]{};
     const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", value, static_cast<DWORD>(std::size(value)));
     if (!length || length >= std::size(value)) return {};
-    return std::filesystem::path(value) / L"Lume";
+    return std::filesystem::path(value) / L"DeniDesk";
 }
 fs::path InitialRoot(const fs::path& program, const fs::path& configured, bool startup) {
     const auto legacy = LegacyDataRoot();

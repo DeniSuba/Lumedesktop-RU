@@ -1,7 +1,7 @@
 name: Russian localization Windows verification
 on:
   push:
-    branches: [russian-localization-build, spanning-wallpaper]
+    branches: [russian-localization-build, spanning-wallpaper, denidesk-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,4 +33,4 @@ jobs:
           if errorlevel 1 exit /b 1
           cmake --build --preset windows-release --parallel 2
           if errorlevel 1 exit /b 1
-          ctest --preset windows-release -R "lume-application-settings-(protocol|file|session|installer)-test|lume-wallpaper-span-test" --no-tests=error
+          ctest --preset windows-release -R "lume-application-settings-(protocol|file|session|installer|service)-test|lume-wallpaper-span-test|lume-window-ids-test|lume-local-settings-file-store-test" --no-tests=error

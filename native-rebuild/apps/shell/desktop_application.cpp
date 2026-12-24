@@ -1611,6 +1611,8 @@ int RunDesktopApplication(HINSTANCE instance){
     if(!singleton)return 1;
     if(GetLastError()==ERROR_ALREADY_EXISTS){
         HWND existing=FindWindowW(lume::window_ids::TrayClass,nullptr);
+        // Shared singleton deliberately prevents two desktop-effect shells running in parallel.
+        if(!existing){CloseHandle(singleton);MessageBoxW(nullptr,L"Close the original desktop shell before starting DeniDesk.",L"DeniDesk",MB_OK|MB_ICONINFORMATION);return 1;}
         if(launch.kind==lume::platform::windows::ShellLaunchKind::LoginCallback) {
             const auto deadline=GetTickCount64()+2000;
             while(!existing&&GetTickCount64()<deadline){Sleep(40);existing=FindWindowW(lume::window_ids::TrayClass,nullptr);}
@@ -1628,7 +1630,7 @@ int RunDesktopApplication(HINSTANCE instance){
         lume::platform::windows::diag::Initialize(std::filesystem::u8path(dataRoot)/L"Diagnostics");
     lume::platform::windows::diag::InstallCrashHandler();
     if(!dataMoveError.empty())lume::platform::windows::diag::Log("app","data directory: "+dataMoveError);
-    lume::platform::windows::diag::Log("app",std::string("Lume ")+lume::application_settings::CurrentVersion+" started"+
+    lume::platform::windows::diag::Log("app",std::string("DeniDesk ")+lume::application_settings::CurrentVersion+" started"+
         (launch.kind==lume::platform::windows::ShellLaunchKind::TrayOnly?" at sign-in (tray only)":"")+", pid "+std::to_string(GetCurrentProcessId()));
     // The environment once per run, off the startup path.
     std::thread([]{

@@ -143,7 +143,7 @@ struct Probe {
         if(menuBusy)return;
         if(mode==6||mode==7){
             if(stage==0&&(mode==7||app->ManagerReady())){
-                const auto tray=OwnWindow(L"LumeNativeApplicationTray");
+                const auto tray=OwnWindow(L"DeniDeskNativeApplicationTray");
                 Check(tray!=nullptr,"installer exit targets only this application tray");
                 if(!tray){app->Exit();return;}
                 Check(mode!=7||!app->ManagerHandle(),"hidden installer exit never opens the manager");

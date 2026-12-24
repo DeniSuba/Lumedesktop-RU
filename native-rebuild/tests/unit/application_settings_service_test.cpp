@@ -96,6 +96,9 @@ void VerifyLanguageSelection() {
           "Russian language survives reopening on another system language");
 }
 void VerifyFirstRunAutostart() {
+    { Fixture preview; Service service(preview.file, preview.startup, L"C:\\DeniDesk\\LumeShell.exe", std::function<bool(const Preferences::PerformanceSettings&)>([](const auto&) { return true; }), nullptr, true, "ru", true);
+      Check(service.Restore() && !preview.startup.value.exists && !service.State().preferences.autostart && !service.State().preferences.updateReminders && preview.startup.writes==0, "fresh DeniDesk preview has no autostart or automatic updates"); }
+
     Fixture fresh;
     const auto enabled = EnabledStartupEntry(*StartupCommand(L"C:\\Program Files\\Lume\\LumeShell.exe"));
     Check(fresh.service.Load() && fresh.startup.writes == 0 && fresh.file.writes == 0,

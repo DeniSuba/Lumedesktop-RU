@@ -65,7 +65,7 @@ int main() {
     EnumThreadWindows(GetCurrentThreadId(), [](HWND hwnd, LPARAM result) -> BOOL {
         wchar_t name[80]{};
         GetClassNameW(hwnd, name, 80);
-        if (std::wstring(name) != L"LumeNativeApplicationTray") return TRUE;
+        if (std::wstring(name) != L"DeniDeskNativeApplicationTray") return TRUE;
         *reinterpret_cast<HWND*>(result) = hwnd;
         return FALSE;
     }, reinterpret_cast<LPARAM>(&target));

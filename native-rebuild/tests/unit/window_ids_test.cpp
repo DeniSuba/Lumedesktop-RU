@@ -32,7 +32,7 @@ int main() {
     Check(!wcscmp(ids::GlassOwnerProp, L"LumeGlassOwner"), "glass owner property");
     Check(!wcscmp(ids::GlassSurfaceOwnerProp, L"LumeGlassSurfaceOwner"), "glass surface owner property");
     Check(!wcscmp(ids::DockBarClass, L"LumeNativeDesktopDockBar"), "Dock bar class (minimize hook finds it)");
-    Check(!wcscmp(ids::TrayClass, L"LumeNativeApplicationTray"), "tray class (installer finds it)");
+    Check(!wcscmp(ids::TrayClass, L"DeniDeskNativeApplicationTray"), "tray class (installer finds it)");
     Check(!wcscmp(ids::ManagerClass, L"LumeOriginalPageWindow"), "manager class (installer finds it)");
     Check(!wcscmp(ids::GlassSurfaceClass, L"LumeSharedMaterialSurfaceV1"), "glass surface class");
     Check(ids::HasDesktopClassPrefix(ids::DockIconsClass) && ids::HasDesktopClassPrefix(ids::DockBarClass) &&

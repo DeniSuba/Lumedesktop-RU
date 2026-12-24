@@ -15,6 +15,13 @@ constexpr UINT_PTR CompletionTimer = 1;
 constexpr wchar_t WindowClass[] = L"Lume.ApplicationSettings.Queue.v1";
 using application_settings::Snapshot;
 using ui::ApplicationSettingsAction;
+// The fork must never fetch or launch the upstream installer. Injected test ports still exercise the full verified update protocol.
+class DeniDeskManualUpdates final : public application_settings::IUpdateTransport, public application_settings::IUpdateInstaller {
+public:
+    application_settings::ManifestResponse Fetch(const application_settings::Cancellation&) override { return {{}, "update-disabled"}; }
+    application_settings::PreparedUpdate Download(const application_settings::ManifestResult&, const application_settings::Cancellation&, const std::function<void(int)>&) override { return {{}, "update-disabled"}; }
+    std::string Launch(const application_settings::PreparedUpdate&, const application_settings::ManifestResult&, const std::wstring&) override { return "update-disabled"; }
+};
 struct Job {
     bool restore = false;
     ui::ApplicationSettingsPageCommand command;
@@ -153,15 +160,15 @@ struct ApplicationSettingsSession::Impl {
         startup = options.testPorts.startup ? std::move(options.testPorts.startup)
             : windows::CreateApplicationStartupRegistration(options.verification, windows::SystemStartupTaskHooks());
         updates = options.testPorts.updates ? std::move(options.testPorts.updates)
-            : windows::CreateApplicationUpdateTransport(options.verification);
+            : std::make_shared<DeniDeskManualUpdates>();
         installer = options.testPorts.installer ? std::move(options.testPorts.installer)
-            : windows::CreateApplicationUpdateInstaller(options.verification);
+            : std::make_shared<DeniDeskManualUpdates>();
         auto executable = options.testPorts.executablePath.empty() ? windows::ApplicationSettingsExecutablePath()
             : std::move(options.testPorts.executablePath);
         installDirectory = std::filesystem::path(executable).parent_path().wstring();
         service = std::make_unique<application_settings::Service>(*file, *startup, std::move(executable),
                                                                   std::move(apply), &preferenceCancellation, !options.verification,
-                                                                  options.firstRunLanguage);
+                                                                  options.firstRunLanguage, !options.verification);
         service->LoadPreferences();
         snapshot = service->State();
         RefreshPaths();

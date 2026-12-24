@@ -14,10 +14,10 @@ BEGIN
  BEGIN
   BLOCK "040904b0"
   BEGIN
-   VALUE "CompanyName", "Lume"
-   VALUE "FileDescription", "Lume"
+   VALUE "CompanyName", "DeniDesk"
+   VALUE "FileDescription", "DeniDesk"
    VALUE "FileVersion", "1.1.7"
-   VALUE "ProductName", "Lume"
+   VALUE "ProductName", "DeniDesk"
    VALUE "ProductVersion", "1.1.7"
   END
  END
