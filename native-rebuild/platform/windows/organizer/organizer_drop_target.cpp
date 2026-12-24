@@ -559,7 +559,7 @@ std::wstring ShellShortcutFolder() {
     PWSTR local = nullptr;
     const auto result = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local);
     struct FreeFolder { PWSTR value; ~FreeFolder() { CoTaskMemFree(value); } } freeFolder{local};
-    return SUCCEEDED(result) && local ? std::wstring(local) + L"\\Lume\\shell-items" : std::wstring{};
+    return SUCCEEDED(result) && local ? std::wstring(local) + L"\\DeniDesk\\shell-items" : std::wstring{};
 }
 
 bool ShellShortcut::Resolve(const std::wstring& parsingName) {

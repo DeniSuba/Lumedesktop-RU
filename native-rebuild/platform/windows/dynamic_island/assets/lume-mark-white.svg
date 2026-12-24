@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 37 160 184">
-  <!-- The existing Lume mark, traced from packaging/lume.ico's 256px master.
-       The tight viewBox removes the app-icon tile padding for toolbar use. -->
-  <path fill="white" d="M50.3 83.2 71.7 95.6V117.6L117.4 143.9V117.9L138.8 130.3V212.4L128.1 218.5 117.4 212.3V168.8L71.7 142.4V186L50.3 173.7Z"/>
-  <path fill="white" d="M74.7 69.7 128.1 38.9 206.3 83.5V137.4L185.2 149.6V95.8L128.1 62.9 117.3 69.1 173.8 101.7V167.8L206.3 149.2V173.3L152.1 204.6V113.7Z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M37 27h25a37 37 0 0 1 0 74H37z M52 43v42h10a21 21 0 0 0 0-42z" fill="white" fill-rule="evenodd"/><rect x="27" y="23" width="9" height="82" rx="4.5" fill="white"/></svg>

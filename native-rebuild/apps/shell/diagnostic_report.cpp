@@ -47,13 +47,13 @@ constexpr std::size_t MaxWerReports = 10;
 constexpr std::size_t MaxEventRecords = 60;
 constexpr std::size_t MaxSavedReports = 5;
 constexpr std::uintmax_t MaxSavedReportBytes = 160ull << 20;
-constexpr wchar_t ReportPrefix[] = L"Lume诊断报告-";
-constexpr wchar_t PartialName[] = L"Lume诊断报告-export.partial";
+constexpr wchar_t ReportPrefix[] = L"DeniDesk诊断报告-";
+constexpr wchar_t PartialName[] = L"DeniDesk诊断报告-export.partial";
 
 class ExportLock {
 public:
     ExportLock() {
-        mutex_ = CreateMutexW(nullptr, FALSE, L"Global\\Lume.DiagnosticReport.Export.v1");
+        mutex_ = CreateMutexW(nullptr, FALSE, L"Global\\DeniDesk.DiagnosticReport.Export.v1");
         if (mutex_) { const auto wait = WaitForSingleObject(mutex_, 0); held_ = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED; }
     }
     ~ExportLock() { if (held_) ReleaseMutex(mutex_); if (mutex_) CloseHandle(mutex_); }
@@ -114,7 +114,7 @@ struct SavedReport { fs::path path;std::uintmax_t bytes;FILETIME written; };
 std::vector<SavedReport> SavedReports(const fs::path& folder, bool partial = false) {
     std::vector<SavedReport> reports;
     WIN32_FIND_DATAW item{};
-    const auto find = FindFirstFileW((folder / L"Lume诊断报告-*").c_str(), &item);
+    const auto find = FindFirstFileW((folder / L"DeniDesk诊断报告-*").c_str(), &item);
     if (find == INVALID_HANDLE_VALUE) return reports;
     do {
         if (!(item.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
@@ -921,7 +921,7 @@ DiagnosticReportResult WriteDiagnosticReport(const DiagnosticReportInput& input)
         SYSTEMTIME time{};
         GetLocalTime(&time);
         wchar_t name[96]{};
-        swprintf_s(name, L"Lume诊断报告-%04u%02u%02u-%02u%02u%02u.zip", time.wYear, time.wMonth, time.wDay, time.wHour,
+        swprintf_s(name, L"DeniDesk诊断报告-%04u%02u%02u-%02u%02u%02u.zip", time.wYear, time.wMonth, time.wDay, time.wHour,
                    time.wMinute, time.wSecond);
         const auto target = folder / name;
         const auto partial = folder / PartialName;

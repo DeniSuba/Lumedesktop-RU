@@ -67,7 +67,7 @@ std::pair<std::size_t,std::uintmax_t> ReportTotals(const fs::path& folder) {
         const auto attributes=GetFileAttributesW(entry.path().c_str());
         const auto name=entry.path().filename().wstring();
         if(attributes==INVALID_FILE_ATTRIBUTES || (attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)) ||
-           name.rfind(L"Lume诊断报告-",0)!=0 || name.size()!=std::wstring(L"Lume诊断报告-").size()+19 || entry.path().extension()!=L".zip")continue;
+           name.rfind(L"DeniDesk诊断报告-",0)!=0 || name.size()!=std::wstring(L"DeniDesk诊断报告-").size()+19 || entry.path().extension()!=L".zip")continue;
         ++count;bytes+=entry.file_size();
     }
     return {count,bytes};
@@ -210,24 +210,24 @@ void ReportRetentionRegression(const fs::path& root,const shell::DiagnosticRepor
     const auto folder=root/L"retention";fs::create_directories(folder);
     std::vector<fs::path> oldReports;
     for(unsigned i=1;i<=6;++i) {
-        const auto file=folder/(L"Lume诊断报告-20200101-00000"+std::to_wstring(i)+L".zip");
+        const auto file=folder/(L"DeniDesk诊断报告-20200101-00000"+std::to_wstring(i)+L".zip");
         Write(file,"OLD-OWN-REPORT");oldReports.push_back(file);
     }
-    const auto other=folder/L"personal.zip",lookalike=folder/L"Lume诊断报告-invalid.zip";
+    const auto other=folder/L"personal.zip",lookalike=folder/L"DeniDesk诊断报告-invalid.zip";
     Write(other,"KEEP-PERSONAL");Write(lookalike,"KEEP-LOOKALIKE");
-    const auto unpacked=folder/L"Lume诊断报告-20190101-000000.zip";fs::create_directory(unpacked);
+    const auto unpacked=folder/L"DeniDesk诊断报告-20190101-000000.zip";fs::create_directory(unpacked);
     Write(unpacked/L"keep.txt","KEEP-UNPACKED");
-    const auto stale=folder/L"Lume诊断报告-20200101-000010.zip.partial";
-    const auto recent=folder/L"Lume诊断报告-20200101-000011.zip.partial";
-    const auto active=folder/L"Lume诊断报告-20200101-000012.zip.partial";
+    const auto stale=folder/L"DeniDesk诊断报告-20200101-000010.zip.partial";
+    const auto recent=folder/L"DeniDesk诊断报告-20200101-000011.zip.partial";
+    const auto active=folder/L"DeniDesk诊断报告-20200101-000012.zip.partial";
     const auto unrelatedPartial=folder/L"other.partial";
     for(const auto& path:{stale,recent,active,unrelatedPartial})Write(path,"PARTIAL-FIXTURE");
     for(const auto& path:{stale,active})fs::last_write_time(path,fs::file_time_type::clock::now()-std::chrono::hours(48));
     const auto activeHandle=CreateFileW(active.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);
     Check(activeHandle!=INVALID_HANDLE_VALUE,"lock an old partial to simulate an active writer");
-    Write(folder/L"Lume诊断报告-export.partial","CRASHED-FIXED-PARTIAL");
+    Write(folder/L"DeniDesk诊断报告-export.partial","CRASHED-FIXED-PARTIAL");
     const auto sentinel=root/L"retention-link-target.zip";Write(sentinel,"KEEP-LINK-TARGET");
-    const auto link=folder/L"Lume诊断报告-19990101-000000.zip";
+    const auto link=folder/L"DeniDesk诊断报告-19990101-000000.zip";
     const bool fileLink=CreateSymbolicLinkW(link.c_str(),sentinel.c_str(),SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)!=FALSE;
     auto input=source;input.outputDirectory=folder;
     const auto result=shell::WriteDiagnosticReport(input);
@@ -239,7 +239,7 @@ void ReportRetentionRegression(const fs::path& root,const shell::DiagnosticRepor
           "retention leaves unrelated files, similar names and unpacked directories intact");
     Check(!fs::exists(stale)&&fs::exists(recent)&&fs::exists(active)&&fs::exists(unrelatedPartial),
           "only expired inactive own partials are cleaned");
-    Check(!fs::exists(folder/L"Lume诊断报告-export.partial"),"a successful export leaves no fixed partial");
+    Check(!fs::exists(folder/L"DeniDesk诊断报告-export.partial"),"a successful export leaves no fixed partial");
     if(fileLink) {
         const auto attributes=GetFileAttributesW(link.c_str());
         Check(attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_REPARSE_POINT)&&Read(sentinel)=="KEEP-LINK-TARGET",
@@ -250,7 +250,7 @@ void ReportRetentionRegression(const fs::path& root,const shell::DiagnosticRepor
     const auto sizeFolder=root/L"retention-bytes";fs::create_directory(sizeFolder);
     std::vector<fs::path> large;
     for(unsigned i=1;i<=3;++i) {
-        const auto file=sizeFolder/(L"Lume诊断报告-20200102-00000"+std::to_wstring(i)+L".zip");
+        const auto file=sizeFolder/(L"DeniDesk诊断报告-20200102-00000"+std::to_wstring(i)+L".zip");
         Write(file,"OWN-SIZE-FIXTURE");fs::resize_file(file,60ull<<20);large.push_back(file);
     }
     input.outputDirectory=sizeFolder;

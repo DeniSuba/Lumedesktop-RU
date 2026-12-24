@@ -34,3 +34,41 @@ jobs:
           cmake --build --preset windows-release --parallel 2
           if errorlevel 1 exit /b 1
           ctest --preset windows-release -R "lume-application-settings-(protocol|file|session|installer|service)-test|lume-wallpaper-span-test|lume-window-ids-test|lume-local-settings-file-store-test" --no-tests=error
+      - name: Assemble local-use preview and verify its staging
+        if: github.ref == 'refs/heads/denidesk-preview'
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'build-artifacts/denidesk-preview'
+          $original = Join-Path $PWD 'build-artifacts/native-rebuild/release'
+          $destination = Join-Path $PWD 'build-artifacts/denidesk-assembly-test'
+          & ./native-rebuild/tools/Build-DeniDeskPreview.ps1 -Output $out
+          & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $destination -ImagesOnly -CheckOnly
+          if (Test-Path $destination) { throw 'CheckOnly produced an installation' }
+          & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $destination -ImagesOnly
+          if (!(Test-Path "$destination/LumeShell.exe") -or !(Test-Path "$destination/ui/index.html") -or !(Test-Path "$destination/ui-recovery/index.html")) { throw 'Incomplete preview' }
+          $rejected=$false
+          try { & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $original -ImagesOnly -CheckOnly } catch { $rejected=$true }
+          if (!$rejected) {throw 'Original install overwrite was not rejected'}
+          $rejected=$false
+          try { & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $destination -ImagesOnly -CheckOnly } catch { $rejected=$true }
+          if (!$rejected) {throw 'Existing destination overwrite was not rejected'}
+          $file=Join-Path $out 'payload/LumeShell.exe'
+          $testfile=$file+'.test-original'
+          Move-Item $file $testfile
+          try {
+            Set-Content -LiteralPath $file -Value 'corrupt'
+            $rejected=$false
+            try { & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination ($destination+'-bad') -ImagesOnly -CheckOnly } catch { $rejected=$true }
+            if (!$rejected) {throw 'Corrupt preview executable was not rejected'}
+          } finally {
+            Remove-Item -LiteralPath $file
+            Move-Item $testfile $file
+          }
+      - name: Upload source-built preview (no bundled media or third-party assets)
+        if: github.ref == 'refs/heads/denidesk-preview'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DeniDesk-preview-${{ github.sha }}
+          path: build-artifacts/denidesk-preview/
+          retention-days: 7
+          if-no-files-found: error
