@@ -78,7 +78,7 @@ DecodedPreferences DecodePreferences(std::string_view bytes) noexcept {
             for (const auto c : preferences.wallpaperDirectory)
                 if (static_cast<unsigned char>(c) < 32) return {{}, "preferences-invalid"};
         }
-        if (preferences.language != "zh-CN" && preferences.language != "zh-TW" && preferences.language != "en")
+        if (!IsSupportedLanguage(preferences.language))
             return {{}, "preferences-invalid"};
         if (hasTheme) {
             if (!json.at("uiTheme").is_string()) return {{}, "preferences-invalid"};

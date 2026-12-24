@@ -33,6 +33,7 @@ struct ApplicationSettingsOptions {
     std::function<std::string(const std::string&, std::string&)> setDataDirectory;
     std::string pendingDataDirectory;
     std::string dataDirectoryError;
+    std::string firstRunLanguage = "zh-CN";
 };
 class ApplicationSettingsSession final {
 public:

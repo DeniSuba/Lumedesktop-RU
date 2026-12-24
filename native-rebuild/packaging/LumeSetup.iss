@@ -83,6 +83,8 @@ VersionInfoProductVersion=1.1.7
 [Languages]
 Name: "chinesesimp"; MessagesFile: "{#SourcePath}\installer-languages\ChineseSimplified.isl"
 
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
 [Dirs]
 ; Downloaded wallpapers live beside the program. Lume runs as the signed-in user,
 ; so that user must be able to write here; uninstalling keeps the library.
@@ -144,7 +146,7 @@ Source: "{#SourceDir}\ui-integrity.stamp"; DestDir: "{app}"; Flags: ignoreversio
 #endif
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式："
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Registry]
 Root: HKLM; Subkey: "Software\Classes\lume"; ValueType: string; ValueName: ""; ValueData: "URL:Lume"
@@ -161,10 +163,15 @@ Name: "{group}\Lume"; Filename: "{app}\LumeShell.exe"; WorkingDir: "{app}"; Icon
 Name: "{autodesktop}\Lume"; Filename: "{app}\LumeShell.exe"; WorkingDir: "{app}"; IconFilename: "{app}\LumeShell.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\LumeShell.exe"; Description: "运行 Lume"; Flags: postinstall nowait skipifsilent; Check: IsVerifiedLumeStart
+Filename: "{app}\LumeShell.exe"; Description: "{cm:LaunchProgram,Lume}"; Flags: postinstall nowait skipifsilent; Check: IsVerifiedLumeStart
 Filename: "{app}\LumeShell.exe"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsVerifiedLumeUpdate
 
 [Code]
+function SetupText(Chinese, Russian: String): String;
+begin
+  if ActiveLanguage = 'russian' then Result := Russian else Result := Chinese;
+end;
+
 function IsLumeUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:LUMEUPDATE|0}') = '1';
@@ -197,7 +204,8 @@ begin
   #ifdef SignedNotificationIdentity
   PackageFile := ExpandConstant('{app}\notification-identity\Lume.NotificationIdentity.msix');
   if CompareText(GetSHA256OfFile(PackageFile), '{#NotificationIdentityPackageSha256}') <> 0 then
-    RaiseException('通知身份安装文件校验失败，Lume 尚未启动。请重新下载安装包。');
+    RaiseException(SetupText('通知身份安装文件校验失败，Lume 尚未启动。请重新下载安装包。',
+      'Файл регистрации уведомлений не прошёл проверку. Lume не запущен. Скачайте установщик заново.'));
   Log('Registering the verified signed notification identity as the original user before Shell launch.');
   if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' +
@@ -269,14 +277,16 @@ begin
   ResultCode := -1;
   if (not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebView2Setup.exe'),
       '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
-    RaiseException('WebView2 Runtime 安装失败（错误码 ' + IntToStr(ResultCode) + '）。请检查网络后重试，或先安装 Microsoft Edge WebView2 Runtime。');
+    RaiseException(SetupText('WebView2 Runtime 安装失败（错误码 ' + IntToStr(ResultCode) + '）。请检查网络后重试，或先安装 Microsoft Edge WebView2 Runtime。',
+      'Не удалось установить WebView2 Runtime (код ' + IntToStr(ResultCode) + '). Проверьте подключение к сети или установите Microsoft Edge WebView2 Runtime вручную.'));
   for Attempts := 1 to 60 do
   begin
     if HasWebView2Runtime then
       exit;
     Sleep(500);
   end;
-  RaiseException('WebView2 Runtime 安装失败：未检测到有效版本。请检查网络后重试，或先安装 Microsoft Edge WebView2 Runtime。');
+  RaiseException(SetupText('WebView2 Runtime 安装失败：未检测到有效版本。请检查网络后重试，或先安装 Microsoft Edge WebView2 Runtime。',
+      'Не найдена подходящая версия WebView2 Runtime. Проверьте подключение к сети или установите Microsoft Edge WebView2 Runtime вручную.'));
 end;
 
 <event('PrepareToInstall')>

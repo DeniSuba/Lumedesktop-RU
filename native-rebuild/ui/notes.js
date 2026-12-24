@@ -242,15 +242,15 @@ export function mountNotesPage(container, { send, timers = globalThis, renderMar
     const notes = (state?.notes || []).filter((note) =>
       !query || note.title.toLocaleLowerCase().includes(query) || note.preview.toLocaleLowerCase().includes(query));
     $("[data-notes-count]").textContent = query
-      ? t(`找到 ${notes.length} 篇`, `${notes.length} found`)
-      : t(`${state?.notes.length || 0} 篇笔记`, `${state?.notes.length || 0} notes`);
+      ? t(`找到 ${notes.length} 篇`, `${notes.length} found`, `Найдено — ${notes.length}`)
+      : t(`${state?.notes.length || 0} 篇笔记`, `${state?.notes.length || 0} notes`, `Заметок — ${state?.notes.length || 0}`);
     list.innerHTML = notes.map((note) => {
       const active = note.id === current?.id;
       const title = active ? titleInput.value : note.title;
       return `<button type="button" class="NotesItem${active ? " is-active" : ""}" role="option" aria-selected="${active}" data-notes-open="${note.id}">
         <span class="NotesItemHead"><strong>${escapeHtml(title || t("无标题笔记", "Untitled note"))}</strong><span>${day(note.updatedAt)}</span></span>
         <span class="NotesItemPreview">${escapeHtml(note.preview || t("空白笔记", "Empty note"))}</span>
-        <span class="NotesItemMeta">${clock(note.updatedAt)}<i>·</i>${t(`${note.chars} 字`, `${note.chars} chars`)}${onDesktop(note.id) ? `<i>·</i>${t("桌面", "Desktop")}` : ""}</span></button>`;
+        <span class="NotesItemMeta">${clock(note.updatedAt)}<i>·</i>${t(`${note.chars} 字`, `${note.chars} chars`, `${note.chars} симв.`)}${onDesktop(note.id) ? `<i>·</i>${t("桌面", "Desktop")}` : ""}</span></button>`;
     }).join("") || `<p class="NotesListEmpty">${query ? t("没有匹配的笔记", "No matching notes") : t("还没有笔记", "No notes yet")}</p>`;
   }
   function savedText() {
@@ -262,7 +262,7 @@ export function mountNotesPage(container, { send, timers = globalThis, renderMar
   function renderMeta() {
     if (!current) return;
     $("[data-notes-created]").textContent = `${day(current.createdAt)} ${clock(current.createdAt)}`;
-    $("[data-notes-chars]").textContent = t(`${characterCount(editor.value)} 字`, `${characterCount(editor.value)} chars`);
+    $("[data-notes-chars]").textContent = t(`${characterCount(editor.value)} 字`, `${characterCount(editor.value)} chars`, `${characterCount(editor.value)} симв.`);
     const saved = $("[data-notes-saved]");
     saved.textContent = savedText();
     saved.classList.toggle("is-dirty", dirty || saving !== null);
@@ -492,7 +492,7 @@ export function mountNotesPage(container, { send, timers = globalThis, renderMar
     if (message.result === "applied" && creating && !message.saved && !message.savedId) {
       creating = 0;
       imports = [];
-      if (message.error === "limit") setNotice(t(`最多 ${MAX_NOTES} 篇笔记`, `At most ${MAX_NOTES} notes`));
+      if (message.error === "limit") setNotice(t(`最多 ${MAX_NOTES} 篇笔记`, `At most ${MAX_NOTES} notes`, `Не более ${MAX_NOTES} заметок`));
     }
     if (current && !summary(current.id) && !saving) {
       current = null;
@@ -571,7 +571,7 @@ export function mountNotesPage(container, { send, timers = globalThis, renderMar
   async function importFiles(files) {
     const items = [];
     for (const item of Array.from(files || []).slice(0, 20)) {
-      if (item.size > MAX_BODY_BYTES) { setNotice(t(`${item.name} 超过 1 MB，已跳过`, `${item.name} is over 1 MB; skipped`)); continue; }
+      if (item.size > MAX_BODY_BYTES) { setNotice(t(`${item.name} 超过 1 MB，已跳过`, `${item.name} is over 1 MB; skipped`, `Файл «${item.name}» больше 1 МБ и пропущен`)); continue; }
       const body = await item.text();
       const heading = body.match(/^\s*#\s+(.+)$/m);
       const title = (heading ? heading[1] : item.name.replace(/\.(md|markdown|txt)$/i, "")).trim().slice(0, 200);

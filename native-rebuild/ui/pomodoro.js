@@ -15,8 +15,8 @@ const phaseName=phase=>phase==='focus'?t('专注','Focus'):phase==='shortBreak'?
 export function pomodoroSummary(p){
   if(!p.enabled||!p.running)return t('开启组件后可以开始计时','Turn the widget on to start the timer');
   const minutes=Math.max(1,Math.ceil((p.remaining??0)/60));
-  const state=p.timing?t(`剩余约 ${minutes} 分钟`,`about ${minutes} min left`):t('已暂停','paused');
-  return `${phaseName(p.phase)} · ${state} · ${t(`第 ${p.round} / ${p.rounds} 轮`,`round ${p.round} of ${p.rounds}`)} · ${t(`今日 ${p.completed} 个番茄`,`${p.completed} today`)}`;
+  const state=p.timing?t(`剩余约 ${minutes} 分钟`,`about ${minutes} min left`, `Осталось около ${minutes} мин`):t('已暂停','paused');
+  return `${phaseName(p.phase)} · ${state} · ${t(`第 ${p.round} / ${p.rounds} 轮`,`round ${p.round} of ${p.rounds}`, `сеанс ${p.round} из ${p.rounds}`)} · ${t(`今日 ${p.completed} 个番茄`,`${p.completed} today`, `Сегодня завершено — ${p.completed}`)}`;
 }
 export function pomodoroStatus(state){
   if(state.pomodoroStatus==='saving')return '';

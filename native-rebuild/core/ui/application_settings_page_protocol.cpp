@@ -52,7 +52,7 @@ std::optional<ApplicationSettingsPageCommand> ParseApplicationSettingsPageJson(s
             if (command.action == ApplicationSettingsAction::Language) {
                 if (!value.is_string()) return {};
                 command.language = value.get<std::string>();
-                if (command.language != "zh-CN" && command.language != "zh-TW" && command.language != "en") return {};
+                if (!application_settings::IsSupportedLanguage(command.language)) return {};
             } else if (command.action == ApplicationSettingsAction::UiTheme) {
                 if (!value.is_string()) return {};
                 command.uiTheme = value.get<std::string>();

@@ -109,8 +109,8 @@ export function openTodoSheet(container,{draft,today,original=null,standalone=fa
     if(!dateRe.test(date))hint=t('请选择日期','Choose a date');
     else{
       const label=key=>dayLabel(key,today),last=addDays(date,e.days-1);
-      if(e.allDay)hint=e.days>1?t(`全天 · ${label(date)} 至 ${label(last)}，共 ${e.days} 天`,`All day · ${label(date)} to ${label(last)}, ${e.days} days`):
-        t(`全天 · 结束于 ${label(date)}`,`All day · ends ${label(date)}`);
+      if(e.allDay)hint=e.days>1?t(`全天 · ${label(date)} 至 ${label(last)}，共 ${e.days} 天`,`All day · ${label(date)} to ${label(last)}, ${e.days} days`, `Весь день · ${label(date)} – ${label(last)}, ${e.days} дн.`):
+        t(`全天 · 结束于 ${label(date)}`,`All day · ends ${label(date)}`, `Весь день · до ${label(date)}`);
       else if(!timeRe.test(start))hint=t('请选择开始时间','Choose a start time');
       else{
         const finish=timeRe.test(end)?end:'',overnight=e.days===1&&finish&&finish<=start;
@@ -120,7 +120,7 @@ export function openTodoSheet(container,{draft,today,original=null,standalone=fa
     }
     form.querySelector('[data-tb-span] span').textContent=hint;
     const notes=field('notes').value.trim();
-    const parts=[e.subtasks.length?t(`${e.subtasks.length} 个子任务`,`${e.subtasks.length} sub-steps`):'',notes?t('有备注','notes'):''].filter(Boolean);
+    const parts=[e.subtasks.length?t(`${e.subtasks.length} 个子任务`,`${e.subtasks.length} sub-steps`, `Подзадач — ${e.subtasks.length}`):'',notes?t('有备注','notes'):''].filter(Boolean);
     form.querySelector('[data-tb-more-summary]').textContent=parts.length?parts.join(' · '):t('子任务与备注','Sub-steps and notes');
     form.querySelector('[data-tb-save]').disabled=busy||!field('title').value.trim();
     if(!standalone)form.querySelectorAll('button[data-tb-close],button[data-tb-sheet-delete]').forEach(node=>{node.disabled=busy;});

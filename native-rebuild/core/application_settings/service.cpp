@@ -5,9 +5,10 @@
 namespace lume::application_settings {
 Service::Service(IPreferencesFile& file, IStartupRegistration& startup, std::wstring executable,
                  std::function<bool(const Preferences::PerformanceSettings&)> apply,
-                 const Cancellation* cancellation, bool restoreStartup)
+                 const Cancellation* cancellation, bool restoreStartup, std::string_view firstRunLanguage)
     : file_(file), startup_(startup), executable_(std::move(executable)), command_(StartupCommand(executable_)),
-      applyPerformanceSettings_(std::move(apply)), cancellation_(cancellation), restoreStartup_(restoreStartup) {}
+      applyPerformanceSettings_(std::move(apply)), cancellation_(cancellation), restoreStartup_(restoreStartup),
+      firstRunLanguage_(IsSupportedLanguage(firstRunLanguage) ? firstRunLanguage : "zh-CN") {}
 void Service::RefreshError() {
     state_.error = !performanceRuntimeError_.empty() ? performanceRuntimeError_
         : !startupRuntimeError_.empty() ? startupRuntimeError_ : operationError_;
@@ -38,7 +39,10 @@ bool Service::LoadPreferences() {
     try {
         const auto loaded = file_.Read();
         if (loaded.status == ReadStatus::Failed) storageError = "preferences-read";
-        else if (loaded.status == ReadStatus::Missing) initializeAutostart_ = true;
+        else if (loaded.status == ReadStatus::Missing) {
+            initializeAutostart_ = true;
+            state_.preferences.language = firstRunLanguage_;
+        }
         else if (loaded.status == ReadStatus::Loaded) {
             const auto decoded = DecodePreferences(loaded.bytes);
             storageError = decoded.error;
@@ -153,7 +157,7 @@ bool Service::Save(const Preferences& preferences, bool saveAutostart, bool rest
 }
 bool Service::SetLanguage(const std::string& language) {
     if (!Ready()) return false;
-    if (language != "zh-CN" && language != "zh-TW" && language != "en") { Fail("language-invalid"); return false; }
+    if (!IsSupportedLanguage(language)) { Fail("language-invalid"); return false; }
     auto next = state_.preferences;
     next.language = language;
     return Save(next);

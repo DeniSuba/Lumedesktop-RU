@@ -43,12 +43,12 @@ function styleCards(state,widget) {
     const action=widget==='clock'?`data-island-clock-style="${id}"`:
       widget==='calendar-weather'?`data-island-calendar-style="${id}"`:widget==='countdown'?`data-island-countdown-style="${id}"`:'';
     const imageClass=widget==='countdown'?'island-style-card__image island-style-card__image--countdown':'island-style-card__image';
-    let image=`<img src="assets/island-styles/${asset}${getLanguage()==='en'?'-en':''}.png" alt="" draggable="false">`;
+    let image=`<img src="assets/island-styles/${asset}${['en','ru'].includes(getLanguage())?'-en':''}.png" alt="" draggable="false">`;
     if(widget==='countdown'){
       const preview=newYearPreview();
       if(id==='violet'){
-        const dateLabel=preview.chineseDate;
-        const intervalLabel=t('还有'+preview.remaining+'天',preview.remaining+' days remaining');
+        const dateLabel=getLanguage()==='ru'?new Date().toLocaleDateString('ru-RU'):preview.chineseDate;
+        const intervalLabel=t('还有'+preview.remaining+'天',preview.remaining+' days remaining', `Осталось дней — ${preview.remaining}`);
         image=`<span class="island-countdown-preview island-countdown-preview--violet" aria-hidden="true">
           <span class="island-countdown-preview__days"><strong>${preview.remaining}</strong><span>${t('天','days')}</span></span>
           <span class="island-countdown-preview__details"><span class="island-countdown-preview__event">${t('新年','New Year')}</span><span class="island-countdown-preview__date">${escapeHTML(dateLabel)}</span><span class="island-countdown-preview__interval">${escapeHTML(intervalLabel)}</span></span>

@@ -79,6 +79,22 @@ struct RuntimeFixture {
         file.fail = false;
     }
 };
+void VerifyLanguageSelection() {
+    File file;
+    Startup startup;
+    const auto apply = [](const Preferences::PerformanceSettings&) { return true; };
+    Service first(file, startup, L"C:\\Lume\\LumeShell.exe", apply, nullptr, true, "ru");
+    Check(first.LoadPreferences() && first.State().preferences.language == "ru" && file.writes == 0,
+          "Russian first-run language is read-only before restore");
+    Check(first.Restore() && DecodePreferences(file.value.bytes).preferences.language == "ru",
+          "first restore persists the Russian language");
+    Check(first.SetLanguage("en") && first.LoadPreferences() && first.State().preferences.language == "en",
+          "saved language wins over the system language");
+    Check(first.SetLanguage("ru"), "Russian selected in settings");
+    Service reopened(file, startup, L"C:\\Lume\\LumeShell.exe", apply);
+    Check(reopened.LoadPreferences() && reopened.State().preferences.language == "ru",
+          "Russian language survives reopening on another system language");
+}
 void VerifyFirstRunAutostart() {
     Fixture fresh;
     const auto enabled = EnabledStartupEntry(*StartupCommand(L"C:\\Program Files\\Lume\\LumeShell.exe"));
@@ -397,6 +413,7 @@ void VerifyPersistentRuntimeMismatch() {
 }
 int main(int argc, char** argv) {
     const std::string_view selected = argc > 1 ? argv[1] : "";
+    if (selected == "--language") { VerifyLanguageSelection(); return 0; }
     if (selected == "--autostart-defaults") { VerifyFirstRunAutostart(); return 0; }
     if (selected == "--autostart-failures") { VerifyAutostartInitializationFailures(); return 0; }
     if (selected == "--autostart-ownership") { VerifyForeignStartupProtection(); return 0; }
@@ -404,6 +421,7 @@ int main(int argc, char** argv) {
     if (selected == "--autostart-concurrency") { VerifyConcurrentAutostartIntent(); return 0; }
     if (selected == "--autostart-removal-race") { VerifyConcurrentStartupRemoval(); return 0; }
     if (selected == "--autostart-preferences-race") { VerifyConcurrentUnrelatedPreferences(); return 0; }
+    VerifyLanguageSelection();
     VerifyFirstRunAutostart();
     VerifyAutostartInitializationFailures();
     VerifyForeignStartupProtection();

@@ -33,7 +33,7 @@ export function validApplicationSettingsCommand(action, fields) {
   if (["interfaceScale","previewInterfaceScale"].includes(action))
     return exact(fields,["value"]) && Number.isInteger(fields.value) && fields.value>=50 && fields.value<=75;
   if (action === "language")
-    return exact(fields, ["value"]) && ["zh-CN", "zh-TW", "en"].includes(fields.value);
+    return exact(fields, ["value"]) && ["zh-CN", "zh-TW", "en", "ru"].includes(fields.value);
   if (action === "uiTheme")
     return exact(fields, ["value"]) && ["dark-violet", "light-blue"].includes(fields.value);
   if (action === "updateReminders")
@@ -88,7 +88,7 @@ export function validApplicationSettingsState(message) {
   if (Object.hasOwn(message,"dataDirectoryError") && !errorCode(message.dataDirectoryError)) return false;
   if (hasTheme && !["dark-violet","light-blue"].includes(message.uiTheme)) return false;
   if (message.version !== 1 || message.type !== "app-settings-state" || !integer(message.revision) ||
-    !["zh-CN", "zh-TW", "en"].includes(message.language) ||
+    !["zh-CN", "zh-TW", "en", "ru"].includes(message.language) ||
     !validPerformanceSettings(message.performanceSettings) ||
     !["autostart", "busy"].every((key) => typeof message[key] === "boolean") ||
     (Object.hasOwn(message||{},"updateReminders")&&typeof message.updateReminders!=="boolean") ||

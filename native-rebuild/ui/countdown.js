@@ -23,7 +23,7 @@ export function countdownDays(value){
 export function countdownSummary(p){
   if(!p.set)return t('还没有设置日期','No date set yet');
   const date=countdownDateValue(p.date).replaceAll('-','.');
-  const count=p.days>0?t(`还有 ${p.days} 天`,`${p.days} days to go`):p.days<0?t(`已过去 ${-p.days} 天`,`${-p.days} days since`):p.mode==='up'?t('第一天','Day one'):t('就是今天','Today');
+  const count=p.days>0?t(`还有 ${p.days} 天`,`${p.days} days to go`, `Осталось дней — ${p.days}`):p.days<0?t(`已过去 ${-p.days} 天`,`${-p.days} days since`, `Прошло дней — ${-p.days}`):p.mode==='up'?t('第一天','Day one'):t('就是今天','Today');
   return `${p.title} · ${date} · ${count}`;
 }
 export function countdownStatus(state){

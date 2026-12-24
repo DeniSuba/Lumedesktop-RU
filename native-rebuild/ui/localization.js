@@ -1,4 +1,5 @@
 import {Converter} from './vendor/opencc-js.js';
+import { russian } from './russian.js';
 
 let language = "zh-CN";
 const convertTraditional = Converter({from:"cn",to:"tw"});
@@ -15,7 +16,7 @@ export function localizeChinese(value, locale = language) {
 
 // Persistence and rendering belong to the caller; only explicit UI copy is translated.
 export function setLanguage(value) {
-  language = value === "en" || value === "zh-TW" ? value : "zh-CN";
+  language = value === "ru" || value === "en" || value === "zh-TW" ? value : "zh-CN";
   return language;
 }
 
@@ -23,6 +24,7 @@ export function getLanguage() {
   return language;
 }
 
-export function t(chinese, english = chinese) {
+export function t(chinese, english = chinese, ru) {
+  if (language === "ru") return ru ?? (Object.hasOwn(russian, english) ? russian[english] : english);
   return language === "en" ? english : localizeChinese(chinese);
 }

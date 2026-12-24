@@ -48,7 +48,7 @@ const instanceNumerals=['一','二','三','四','五','六','七','八','九','�
 export function settingsInstances(scope,item={}) {
   const count=Number.isInteger(item?.instances)?item.instances:1,current=Number.isInteger(item?.instance)?item.instance:1;
   const tabs=count<2?'':Array.from({length:count},(_,index)=>
-    `<button type="button" role="tab" aria-selected="${index+1===current}" data-action="${scope}-instance-${index+1}">${t('组件'+(instanceNumerals[index]??index+1),'Widget '+(index+1))}</button>`).join('');
+    `<button type="button" role="tab" aria-selected="${index+1===current}" data-action="${scope}-instance-${index+1}">${t('组件'+(instanceNumerals[index]??index+1),'Widget '+(index+1), `Виджет ${index+1}`)}</button>`).join('');
   return `<div class="settings-instances glass-settings__tabs" role="tablist" aria-label="${t('组件','Widgets')}" data-settings-instances="${scope}" data-count="${count}" data-current="${current}"${count<2?' hidden':''}>${tabs}</div>`;
 }
 export function syncSettingsInstances(root,scope,item) {

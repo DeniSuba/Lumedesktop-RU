@@ -38,7 +38,7 @@ test('安装前执行有界关闭工具，不使用可能长时间等待的自�
   assert.match(shutdown,/--directory/);
   assert.match(shutdown,/ExpandConstant\('\{app\}\\\.'\)/);
   assert.match(shutdown,/ResultCode <> 0.*ResultCode <> 10/);
-  assert.match(shutdown,/else if ResultCode = 2 then\s+Result := '无法验证此安装目录/);
+  assert.match(shutdown,/else if ResultCode = 2 then\s+Result := ShutdownText\('无法验证此安装目录[^']*',\s*'Не удалось проверить папку установки/);
   assert.doesNotMatch(shutdown,/taskkill|powershell|cmd\.exe/i);
 });
 

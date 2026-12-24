@@ -1,5 +1,5 @@
 import {escapeHTML as h} from './dom.js';
-import {t} from './localization.js';
+import {t,getLanguage} from './localization.js';
 
 const white='#f4f5f7',red='#e83332',orange='#f3a329',green='#35c978',blue='#3caafa',yellow='#f5cf30';
 const svg=content=>`<svg viewBox="0 0 94 38" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">${content}</svg>`;
@@ -53,9 +53,9 @@ export function compactTimeReadings(capturedAt){
   const dayNumber=Date.UTC(year,month,day)/86400000;
   const firstQuarter=Math.floor(month/3)*3;
   const date=(y,m,n=1)=>Date.UTC(y,m,n)/86400000;
-  const weekday=t(['周日','周一','周二','周三','周四','周五','周六'][d.getDay()],['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]);
+  const weekday=t(['周日','周一','周二','周三','周四','周五','周六'][d.getDay()],['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()], ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d.getDay()]);
   const values=[
-    [2,`${weekday} ${String(day).padStart(2,'0')}`], [3,`${month+1}/${day}`], [4,weekday],
+    [2,`${weekday} ${String(day).padStart(2,'0')}`], [3,getLanguage()==='ru'?d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'}):`${month+1}/${day}`], [4,weekday],
     [5,`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`],
     ...[[6,fraction],[7,((d.getDay()+6)%7+fraction)/7],
       [8,(day-1+fraction)/(date(year,month+1)-date(year,month))],

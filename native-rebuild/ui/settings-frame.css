@@ -334,6 +334,12 @@ details[open] > summary.settings-group__head::after { transform: rotate(45deg); 
   .settings--sidebar:not(.settings--island) .settings-group__body { padding-inline: 20px; border-radius: 22px; }
   .settings-side-nav__back { left: 10px; }
 }
+@media (min-width: 821px) {
+  :is(.settings--sidebar,.application-settings):lang(ru) {
+    grid-template-columns: minmax(244px,16fr) minmax(0,84fr);
+  }
+  .settings-side-nav__title:lang(ru) { font-size: 20px; }
+}
 @media (max-width: 820px) {
   .settings--sidebar .settings-body .settings-reset-card { top: 16px; right: 14px; }
   .settings--sidebar, .application-settings { grid-template-columns: 60px minmax(0,1fr); gap: 8px; padding-inline: 8px; }

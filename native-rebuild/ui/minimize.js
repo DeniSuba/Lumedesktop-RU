@@ -23,7 +23,7 @@ export function minimizeStatus(state) {
   if(state.minimizeStatus==='saving')return '';
   if(state.minimizeError) {
     const message=errors()[state.minimizeError] || t('动画服务出现错误，尚未确认应用结果','The animation service encountered an error. Application is not confirmed.');
-    return state.minimize.systemError ? `${message}${t(`（系统错误：${state.minimize.systemError}）`,` (system error: ${state.minimize.systemError})`)}` : message;
+    return state.minimize.systemError ? `${message}${t(`（系统错误：${state.minimize.systemError}）`,` (system error: ${state.minimize.systemError})`, ` (ошибка системы ${state.minimize.systemError})`)}` : message;
   }
   if(state.minimizeLoadStatus==='failed')return t('动画配置读取失败，当前使用默认设置；尚未保存','Could not load animation settings. Using defaults; not yet saved.');
   if(state.minimizeLoadStatus==='recovered')return t('已从备份恢复动画设置，尚未保存到主配置','Animation settings restored from backup; not yet saved to the main configuration.');

@@ -1,5 +1,10 @@
 var UiFilesVerified: Boolean;
 
+function UiIntegrityText(Chinese, Russian: String): String;
+begin
+  if ActiveLanguage = 'russian' then Result := Russian else Result := Chinese;
+end;
+
 function UiWasVerified: Boolean;
 begin
   Log('Lume UI launch check: ' + IntToStr(Ord(UiFilesVerified)));
@@ -23,16 +28,19 @@ begin
   FileName := ExpandConstant('{app}\') + RelativeName;
   FileHandle := UiOpenFile(FileName, $40000000, 1, 0, 3, $80000000, 0);
   if FileHandle = THandle(-1) then
-    RaiseException('无法确认界面文件已写入磁盘：' + RelativeName);
+    RaiseException(UiIntegrityText('无法确认界面文件已写入磁盘：',
+      'Не удалось подтвердить запись файла интерфейса — ') + RelativeName);
   try
     Flushed := UiFlushFile(FileHandle);
   finally
     UiCloseFile(FileHandle);
   end;
   if not Flushed then
-    RaiseException('界面文件写入磁盘失败：' + RelativeName);
+    RaiseException(UiIntegrityText('界面文件写入磁盘失败：',
+      'Не удалось записать файл интерфейса — ') + RelativeName);
   if CompareText(GetSHA256OfFile(FileName), ExpectedHash) <> 0 then
-    RaiseException('界面文件校验失败，请重新安装：' + RelativeName);
+    RaiseException(UiIntegrityText('界面文件校验失败，请重新安装：',
+      'Ошибка проверки файла интерфейса. Повторите установку. Файл — ') + RelativeName);
 end;
 
 procedure VerifyAllInstalledUi;
@@ -66,7 +74,8 @@ procedure UiIntegrityFinishPage(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and (not UiFilesVerified) then
   begin
-    WizardForm.FinishedLabel.Caption := '界面文件未能通过校验，Lume 尚未启动。请重新运行安装包修复。';
+    WizardForm.FinishedLabel.Caption := UiIntegrityText('界面文件未能通过校验，Lume 尚未启动。请重新运行安装包修复。',
+      'Файлы интерфейса не прошли проверку. Lume не запущен. Повторите установку для восстановления файлов.');
     WizardForm.RunList.Visible := False;
   end;
 end;

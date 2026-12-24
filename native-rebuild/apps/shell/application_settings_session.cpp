@@ -160,7 +160,8 @@ struct ApplicationSettingsSession::Impl {
             : std::move(options.testPorts.executablePath);
         installDirectory = std::filesystem::path(executable).parent_path().wstring();
         service = std::make_unique<application_settings::Service>(*file, *startup, std::move(executable),
-                                                                  std::move(apply), &preferenceCancellation, !options.verification);
+                                                                  std::move(apply), &preferenceCancellation, !options.verification,
+                                                                  options.firstRunLanguage);
         service->LoadPreferences();
         snapshot = service->State();
         RefreshPaths();
@@ -503,13 +504,15 @@ std::optional<std::wstring> ApplicationSettingsSession::HandlePage(const ui::App
         selection.action = ApplicationSettingsAction::ChooseDataDirectory;
         selection.directory = impl_->chooseDataDirectory ? impl_->chooseDataDirectory(initial)
             : ChooseSettingsPath(owner ? owner : impl_->window,
+                Preferences().language == "ru" ? L"Выберите папку данных пользователя" :
                 Preferences().language == "en" ? L"Select user data folder" : L"选择用户数据目录", initial);
         if (!selection.directory.empty()) impl_->Enqueue({false, std::move(selection)});
         return State();
     }
     case ApplicationSettingsAction::ChooseGame: {
         auto next=command;
-        next.directory=ChooseSettingsPath(owner,Preferences().language=="en" ? L"Select game executable" : L"选择游戏主程序",{},true);
+        next.directory=ChooseSettingsPath(owner,Preferences().language=="ru" ? L"Выберите исполняемый файл игры" :
+            Preferences().language=="en" ? L"Select game executable" : L"选择游戏主程序",{},true);
         if (!next.directory.empty()) impl_->Enqueue({false,std::move(next)});
         return State();
     }

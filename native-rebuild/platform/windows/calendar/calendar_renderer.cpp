@@ -1,6 +1,7 @@
 #include "platform/windows/calendar/calendar_renderer.h"
 #include "platform/windows/widget_ui/ui_font.h"
 #include "platform/windows/widget_ui/widget_corner.h"
+#include "platform/windows/ui_language.h"
 #include "platform/windows/calendar/calendar_css_shadow.h"
 #include "core/calendar/lunar_calendar.h"
 #include <windows.h>
@@ -42,14 +43,14 @@ public:
     }
     float Measure(const std::wstring& text,float size,DWRITE_FONT_WEIGHT weight=DWRITE_FONT_WEIGHT_SEMI_BOLD) {
         Com<IDWriteTextFormat> format; Com<IDWriteTextLayout> layout; DWRITE_TEXT_METRICS metrics{};
-        if(FAILED(write->CreateTextFormat(ui_font::Family(text),nullptr,weight,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,L"zh-CN",format.put()))) return 0;
+        if(FAILED(write->CreateTextFormat(ui_font::Family(text),nullptr,weight,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,ui_language::Text(L"zh-CN", L"ru-RU"),format.put()))) return 0;
         if(FAILED(write->CreateTextLayout(text.c_str(),static_cast<UINT32>(text.size()),format.get(),2000,300,layout.put()))||FAILED(layout->GetMetrics(&metrics))) return 0;
         return metrics.widthIncludingTrailingWhitespace;
     }
     float Paragraph(const std::wstring& text,CalendarRect r,float size,D2D1_COLOR_F color,bool draw=true,bool strike=false,bool wrap=true) {
         if(r.width<=0)return 0;
         Com<IDWriteTextFormat> format;Com<IDWriteTextLayout> layout;DWRITE_TEXT_METRICS metrics{};
-        if(FAILED(write->CreateTextFormat(ui_font::Family(text),nullptr,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,L"zh-CN",format.put())))return 0;
+        if(FAILED(write->CreateTextFormat(ui_font::Family(text),nullptr,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,ui_language::Text(L"zh-CN", L"ru-RU"),format.put())))return 0;
         format->SetWordWrapping(wrap?DWRITE_WORD_WRAPPING_EMERGENCY_BREAK:DWRITE_WORD_WRAPPING_NO_WRAP);
         const float line=!wrap?14.0f:size==13?17.0f:size==10?14.0f:size*1.5f;
         format->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM,line,size*1.13f);
@@ -63,7 +64,7 @@ public:
     void Text(const std::wstring& text,CalendarRect r,float size,D2D1_COLOR_F color,DWRITE_FONT_WEIGHT weight=DWRITE_FONT_WEIGHT_NORMAL,bool center=true,bool ellipsis=false) {
         if(!ready||r.width<=0||r.height<=0) return;
         Com<IDWriteTextFormat> format;
-        if(FAILED(write->CreateTextFormat(ui_font::Family(text),nullptr,weight,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,L"zh-CN",format.put()))) return;
+        if(FAILED(write->CreateTextFormat(ui_font::Family(text),nullptr,weight,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,ui_language::Text(L"zh-CN", L"ru-RU"),format.put()))) return;
         format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); format->SetTextAlignment(center?DWRITE_TEXT_ALIGNMENT_CENTER:DWRITE_TEXT_ALIGNMENT_LEADING);
         Com<IDWriteInlineObject> sign;
         if(ellipsis&&SUCCEEDED(write->CreateEllipsisTrimmingSign(format.get(),sign.put()))){
@@ -104,7 +105,12 @@ private:
     UINT pixelWidth=0,pixelHeight=0;
     Com<IWICBitmap> bitmap; Com<ID2D1RenderTarget> target; Com<ID2D1SolidColorBrush> brush;
 };
-const wchar_t* kDays[]={L"日",L"一",L"二",L"三",L"四",L"五",L"六"};
+using ui_language::Text;
+std::wstring DayName(int index, const wchar_t* prefix=L"") {
+    static constexpr const wchar_t* original[]={L"日",L"一",L"二",L"三",L"四",L"五",L"六"};
+    if (ui_language::russian.load()) return ui_language::ShortDays[index];
+    return std::wstring(prefix) + original[index];
+}
 std::pair<std::wstring,bool> IslandDateMark(calendar::Date day) {
     const auto lunar=calendar::LookupLunar(day);
     if(!lunar.festivals.empty())return {TodoWide(std::string(lunar.festivals.front())),true};
@@ -140,14 +146,14 @@ void DrawIslandCalendar(Canvas& c,CalendarLayout& l,const calendar::CalendarMode
     const bool isToday=day==today;
     const float x=l.summary.x,y=l.summary.y,w=l.summary.width;
     c.Clip(l.summary);
-    const std::wstring weekday=L"星期"+std::wstring(kDays[calendar::Weekday(day)]);
-    c.Text((isToday?L"今天 · ":L"")+weekday,{x,y,w,weekHeight},weekFont,isToday?Color(accent):dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false,true);
+    const std::wstring weekday=DayName(calendar::Weekday(day), L"星期");
+    c.Text((isToday?Text(L"今天 · ",L"Сегодня · "):L"")+weekday,{x,y,w,weekHeight},weekFont,isToday?Color(accent):dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false,true);
     c.Text(std::to_wstring(day.day),{x-1,y+numberTop,w+1,numberHeight},l.summaryFont,text,DWRITE_FONT_WEIGHT_BOLD,false);
     const int weekdayIndex=calendar::Weekday(day),iso=weekdayIndex==0?7:weekdayIndex;
     const auto thursday=calendar::AddDays(day,4-iso).value_or(day);
     const int week=(calendar::DayOfYear(thursday)-1)/7+1;
     const auto lunar=calendar::LookupLunar(day);
-    c.Text(TodoWide(std::string(lunar.lunarDate))+L" · 第"+std::to_wstring(week)+L"周",{x,y+lunarTop,w,lunarHeight},lunarFont,dim,DWRITE_FONT_WEIGHT_NORMAL,false,true);
+    c.Text(TodoWide(std::string(lunar.lunarDate))+Text(L" · 第",L" · Неделя ")+std::to_wstring(week)+Text(L"周",L""),{x,y+lunarTop,w,lunarHeight},lunarFont,dim,DWRITE_FONT_WEIGHT_NORMAL,false,true);
     if(isToday) {
         const float weatherY=y+weatherTop;
         if(view.weather.available&&!view.weather.failed) {
@@ -161,17 +167,17 @@ void DrawIslandCalendar(Canvas& c,CalendarLayout& l,const calendar::CalendarMode
             if(!strip||!weather.hasRange)c.Text(weather.condition,{detailX,weatherY-(weather.hasRange?3*ws:0)+(strip?7*ws:0),available,16*ws},11*ws,dim,DWRITE_FONT_WEIGHT_NORMAL,false,true);
             if(weather.hasRange)c.Text(std::to_wstring(weather.low)+L"° / "+std::to_wstring(weather.high)+L"°",
                 {detailX,weatherY+(strip?7:12)*ws,available,16*ws},11*ws,dim,DWRITE_FONT_WEIGHT_NORMAL,false,true);
-        } else c.Text(L"天气暂不可用",{x,weatherY,w,22*ws},12*ws,dim,DWRITE_FONT_WEIGHT_NORMAL,false,true);
+        } else c.Text(Text(L"天气暂不可用",L"Нет данных"),{x,weatherY,w,22*ws},12*ws,dim,DWRITE_FONT_WEIGHT_NORMAL,false,true);
     }
     auto mark=IslandDateMark(day);std::wstring tag=mark.first,suffix;
     if(isToday&&tag.empty())for(int offset=1;offset<=60;++offset) {
         const auto next=calendar::AddDays(day,offset);if(!next)break;
         mark=IslandDateMark(*next);if(mark.first.empty())continue;
-        tag=mark.first;suffix=offset==1?L"明天":std::to_wstring(offset)+L" 天后";break;
+        tag=mark.first;suffix=offset==1?Text(L"明天",L"Завтра"):std::to_wstring(offset)+Text(L" 天后",L" дн. спустя");break;
     }
     if(!isToday){
         const int days=calendar::DaysSinceUnixEpoch(day)-calendar::DaysSinceUnixEpoch(today);
-        suffix=std::to_wstring(std::abs(days))+(days>0?L" 天后":L" 天前");
+        suffix=std::to_wstring(std::abs(days))+(days>0?Text(L" 天后",L" дн. спустя"):Text(L" 天前",L" дн. назад"));
     }
     const std::wstring tagText=tag+(tag.empty()||suffix.empty()?L"":L"  ")+suffix;
     if(!tagText.empty()) {
@@ -183,7 +189,7 @@ void DrawIslandCalendar(Canvas& c,CalendarLayout& l,const calendar::CalendarMode
     }
     c.Unclip();
     static constexpr const wchar_t* months[]={L"一月",L"二月",L"三月",L"四月",L"五月",L"六月",L"七月",L"八月",L"九月",L"十月",L"十一月",L"十二月"};
-    const std::wstring month=months[anchor.month-1],year=std::to_wstring(anchor.year);
+    const std::wstring month=Text(months[anchor.month-1],ui_language::Months[anchor.month-1]),year=std::to_wstring(anchor.year);
     const float mw=c.Measure(month,l.monthFont),yw=c.Measure(year,l.yearFont,DWRITE_FONT_WEIGHT_MEDIUM);
     const float gap=7*s,padding=4*s;
     const bool stacked=mw+yw+gap+2*padding>l.title.width;
@@ -202,7 +208,7 @@ void DrawIslandCalendar(Canvas& c,CalendarLayout& l,const calendar::CalendarMode
     if(l.islandToday.width>0&&!covered(l.islandToday)) {
         const auto r=l.islandToday;
         c.Rounded(r,r.height/2,Color(accent,view.hover==CalendarIslandTodayFocus?.25f:.14f));
-        c.Text(L"今天",r,(strip?9.5f:12)*s,Color(accent),DWRITE_FONT_WEIGHT_SEMI_BOLD);
+        c.Text(Text(L"今天",L"Сегодня"),r,(strip?9.5f:12)*s,Color(accent),DWRITE_FONT_WEIGHT_SEMI_BOLD);
         if(view.keyboardFocus&&view.focus==CalendarIslandTodayFocus)c.Rounded(r,r.height/2,Color(accent),1.5f*s);
     }
     for(int id:{0,2}) {
@@ -213,7 +219,7 @@ void DrawIslandCalendar(Canvas& c,CalendarLayout& l,const calendar::CalendarMode
         c.Chevron(r,id==2,Color(foreground,disabled?.35f:.80f),r.width/24);
     }
     for(int i=0;i<7;++i){const CalendarRect r{l.weekdays.x+i*l.weekdays.width/7,l.weekdays.y,l.weekdays.width/7,l.weekdays.height};
-        if(!covered(r))c.Text(kDays[(i+1)%7],r,l.weekdayFont,Color(foreground,.68f));}
+        if(!covered(r))c.Text(DayName((i+1)%7),r,l.weekdayFont,Color(foreground,.68f));}
     for(int i=0;i<42;++i){
         const auto& cell=model.Grid()[static_cast<std::size_t>(i)];const auto r=l.cells[static_cast<std::size_t>(i)];
         if(!cell.currentMonth||covered(r))continue;
@@ -254,7 +260,7 @@ void DrawAgenda(Canvas& c,const CalendarLayout& layout,const calendar::CalendarM
     if(view.todos)std::stable_sort(daily.begin(),daily.end(),[&](auto x,auto y){const auto& p=view.todos->Snapshot().tasks[x];const auto& q=view.todos->Snapshot().tasks[y];
         if(p.completed!=q.completed)return p.completed<q.completed;
         return (p.schedule?p.schedule->startAt:INT64_MAX)<(q.schedule?q.schedule->startAt:INT64_MAX);});
-    c.Text(L"日程"+(daily.empty()?L"":L"  "+std::to_wstring(daily.size())),{a.list.x,a.list.y-26,a.list.width,18},13,text,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
+    c.Text(Text(L"日程",L"Задачи")+(daily.empty()?L"":L"  "+std::to_wstring(daily.size())),{a.list.x,a.list.y-26,a.list.width,18},13,text,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
     c.Line(a.list.x,a.list.y-1,a.list.Right(),a.list.y-1,D2D1::ColorF(1,1,1,.15f));
     float offset=0;
     for(const auto index:daily){
@@ -277,7 +283,7 @@ void DrawAgenda(Canvas& c,const CalendarLayout& layout,const calendar::CalendarM
     a.totalHeight=std::max(0.0f,offset-6);a.maxScroll=std::max(0.0f,a.totalHeight-a.list.height);
     const float scroll=std::clamp(view.agendaScroll,0.0f,a.maxScroll);
     c.Clip(a.list);
-    if(daily.empty())c.Text(L"当天暂无日程",{a.list.x,a.list.y+12,a.list.width,20},13,Color(prefs.TextColor(),.65f),DWRITE_FONT_WEIGHT_NORMAL,false);
+    if(daily.empty())c.Text(Text(L"当天暂无日程",L"Нет задач на этот день"),{a.list.x,a.list.y+12,a.list.width,20},13,Color(prefs.TextColor(),.65f),DWRITE_FONT_WEIGHT_NORMAL,false);
     for(std::size_t n=0;n<a.rows.size();++n){auto& row=a.rows[n];for(auto* r:{&row.row,&row.check,&row.title,&row.time,&row.notes,&row.edit,&row.remove})r->y-=scroll;
         if(!Intersects(row.row,a.list))continue;
         const auto& task=view.todos->Snapshot().tasks[row.task];c.Rounded(row.row,6,Mark(task.color,.34f));
@@ -324,7 +330,7 @@ void DrawBoardMonth(Canvas& c,const CalendarLayout& l,const calendar::CalendarMo
     const calendar::Preferences& prefs,const CalendarRenderState& view,CalendarAgendaLayout& a){
     const auto text=Color(prefs.TextColor()),dim=Color(prefs.TextColor(),.6f),accent=Color(prefs.HighlightColor());
     const auto grid=D2D1::ColorF(1,1,1,.08f);
-    for(int i=0;i<7;++i)c.Text(std::wstring(L"星期")+kDays[(i+calendar::WeekStartsOn(prefs.theme))%7],{l.weekdays.x+static_cast<float>(i)*l.weekdays.width/7,l.weekdays.y,l.weekdays.width/7,l.weekdays.height},l.weekdayFont,text,DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    for(int i=0;i<7;++i)c.Text(DayName((i+calendar::WeekStartsOn(prefs.theme))%7, L"星期"),{l.weekdays.x+static_cast<float>(i)*l.weekdays.width/7,l.weekdays.y,l.weekdays.width/7,l.weekdays.height},l.weekdayFont,text,DWRITE_FONT_WEIGHT_SEMI_BOLD);
     for(int i=0;i<42;++i){
         const auto& cell=model.Grid()[static_cast<std::size_t>(i)];const auto r=l.cells[static_cast<std::size_t>(i)];
         if(r.width<=0)continue;
@@ -390,7 +396,7 @@ void DrawTimeGrid(Canvas& c,const CalendarLayout& l,const calendar::CalendarMode
     // Column headers: weekday and date; today in the accent colour.
     for(std::size_t k=0;k<dates.size();++k){
         const auto d=dates[k];const float x=column(k);const int wd=calendar::Weekday(d);
-        c.Text(std::wstring(L"周")+kDays[wd<0?0:wd],{x+8,body.y,colW-8,16},11,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
+        c.Text(DayName(wd<0?0:wd,L"周"),{x+8,body.y,colW-8,16},11,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
         c.Text(std::to_wstring(d.day),{x+8,body.y+16,colW-8,26},20,d==today?accent:text,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
         if(week&&d==selected)c.Rounded({x+6,body.y+headH-3,colW-12,2},1,accent);
     }
@@ -401,7 +407,7 @@ void DrawTimeGrid(Canvas& c,const CalendarLayout& l,const calendar::CalendarMode
     const bool strip=std::any_of(untimed.begin(),untimed.end(),[](const auto& v){return !v.empty();});
     const float stripH=strip?24.0f:0.0f;
     if(strip){
-        c.Text(L"全天",{body.x,body.y+headH,gutter-6,stripH},10,dim);
+        c.Text(Text(L"全天",L"День"),{body.x,body.y+headH,gutter-6,stripH},10,dim);
         for(std::size_t k=0;k<dates.size();++k){
             if(untimed[k].empty())continue;
             const auto index=untimed[k][0];const auto& t=view.todos->Snapshot().tasks[index];
@@ -470,7 +476,7 @@ void DrawTimeGrid(Canvas& c,const CalendarLayout& l,const calendar::CalendarMode
         }
     }
     c.Unclip();
-    if(!usable)c.Text(L"日程暂不可用",{grid.x,grid.y+12,grid.width,20},13,dim);
+    if(!usable)c.Text(Text(L"日程暂不可用",L"Задачи недоступны"),{grid.x,grid.y+12,grid.width,20},13,dim);
 }
 // Todo theme: the selected day, the next item and upcoming items around a compact
 // month. Every row it draws is reported through the agenda layout so clicks
@@ -486,9 +492,9 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
     auto local=[&](todo::Millis at){return view.time?view.time->ToLocal(at):std::optional<todo::LocalDateTime>{};};
     auto clock=[](const todo::LocalDateTime& s){wchar_t b[8]{};swprintf(b,8,L"%02d:%02d",s.hour,s.minute);return std::wstring(b);};
     auto dayName=[&](calendar::Date d){
-        if(d==today)return std::wstring(L"今天");
-        if(const auto next=calendar::AddDays(today,1);next&&d==*next)return std::wstring(L"明天");
-        const int wd=calendar::Weekday(d);return std::wstring(L"周")+kDays[wd<0?0:wd];
+        if(d==today)return std::wstring(Text(L"今天",L"Сегодня"));
+        if(const auto next=calendar::AddDays(today,1);next&&d==*next)return std::wstring(Text(L"明天",L"Завтра"));
+        const int wd=calendar::Weekday(d);return DayName(wd<0?0:wd,L"周");
     };
     auto when=[&](const todo::TaskView& t,calendar::Date d){
         if(!t.schedule)return dayName(d);
@@ -496,16 +502,18 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
     };
     // Heading: the selected day, with a way back to today.
     const int wd=calendar::Weekday(selected);
-    c.Text(std::wstring(L"星期")+kDays[wd<0?0:wd],{l.boardHeading.x,l.boardHeading.y,l.boardHeading.width-60,30},24,text,DWRITE_FONT_WEIGHT_BOLD,false);
-    c.Text(std::to_wstring(selected.year)+L"年"+std::to_wstring(selected.month)+L"月"+std::to_wstring(selected.day)+L"日",
+    c.Text(DayName(wd<0?0:wd,L"星期"),{l.boardHeading.x,l.boardHeading.y,l.boardHeading.width-60,30},24,text,DWRITE_FONT_WEIGHT_BOLD,false);
+    c.Text(ui_language::russian.load() ? ui_language::RussianDate(selected.day,selected.month,selected.year) :
+        std::to_wstring(selected.year)+L"年"+std::to_wstring(selected.month)+L"月"+std::to_wstring(selected.day)+L"日",
         {l.boardHeading.x,l.boardHeading.y+32,l.boardHeading.width,20},14,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
-    c.Text(L"今天",l.boardToday,13,accent,DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    c.Text(Text(L"今天",L"Сегодня"),l.boardToday,13,accent,DWRITE_FONT_WEIGHT_SEMI_BOLD);
     {   // 全 / 日 / 周 / 月
         const wchar_t* names[]={L"全",L"日",L"周",L"月"};const auto& v=l.boardViews;
         c.Rounded({v[0].x,v[0].y,v[3].Right()-v[0].x,v[0].height},8,D2D1::ColorF(1,1,1,.08f));
         for(int i=0;i<4;++i){const auto r=v[static_cast<std::size_t>(i)];const bool on=static_cast<int>(prefs.boardView)==i;
             if(on)c.Rounded({r.x+2,r.y+2,r.width-4,r.height-4},6,accent);
-            c.Text(names[i],r,12,on?D2D1::ColorF(1,1,1,1):dim,DWRITE_FONT_WEIGHT_SEMI_BOLD);}
+            static constexpr const wchar_t* namesRu[]={L"Все",L"Д",L"Нед",L"Мес"};
+            c.Text(Text(names[i],namesRu[i]),r,12,on?D2D1::ColorF(1,1,1,1):dim,DWRITE_FONT_WEIGHT_SEMI_BOLD);}
     }
     if(prefs.boardView!=calendar::BoardView::All){
         const auto plus=Color(prefs.HighlightColor(),view.todoAvailable?1.0f:.3f);
@@ -529,14 +537,16 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
     }
     if(const auto card=l.boardNext;card.height>0){
         c.Rounded(card,12,next?Color(prefs.HighlightColor(),.2f):D2D1::ColorF(1,1,1,.06f));
-        c.Text(L"下一项",{card.x+14,card.y+10,card.width-28,18},12,next?accent:dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
+        c.Text(Text(L"下一项",L"Далее"),{card.x+14,card.y+10,card.width-28,18},12,next?accent:dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
         const CalendarRect line{card.x+14,card.Bottom()-36,card.width-28,26};
         if(next){
             const auto& t=task(*next);std::wstring status;
-            if(t.schedule->startAt<=view.now)status=L"进行中";
+            if(t.schedule->startAt<=view.now)status=Text(L"进行中",L"В процессе");
             else {
                 const auto minutes=(t.schedule->startAt-view.now+59999)/60000;
-                if(minutes<60)status=std::to_wstring(minutes)+L" 分钟后开始";
+                if(ui_language::russian.load() && minutes<24*60)
+                    status=L"Через "+(minutes>=60?std::to_wstring(minutes/60)+L" ч ":L"")+std::to_wstring(minutes%60)+L" мин";
+                else if(minutes<60)status=std::to_wstring(minutes)+L" 分钟后开始";
                 else if(minutes<24*60)status=std::to_wstring(minutes/60)+L" 小时"+(minutes%60?L" "+std::to_wstring(minutes%60)+L" 分钟":L"")+L"后开始";
                 else status=when(t,today);
             }
@@ -544,7 +554,7 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
             c.Text(TodoWide(t.title),{line.x,line.y,std::max(0.0f,line.width-sw-10),line.height},16,text,DWRITE_FONT_WEIGHT_SEMI_BOLD,false,true);
             c.Text(status,{line.Right()-sw,line.y,sw,line.height},13,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
             CalendarAgendaRow row;row.task=*next;row.row=card;row.edit=card;a.rows.push_back(row);
-        } else c.Text(usable?L"近期没有安排":L"日程暂不可用",line,14,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
+        } else c.Text(usable?Text(L"近期没有安排",L"Нет ближайших задач"):Text(L"日程暂不可用",L"Задачи недоступны"),line,14,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
     }
     // The selected day's schedule: unfinished first, then by start time.
     if(const auto day=l.boardDay;day.height>24){
@@ -552,8 +562,8 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
         std::stable_sort(list.begin(),list.end(),[&](auto x,auto y){const auto& p=task(x);const auto& q=task(y);
             if(p.completed!=q.completed)return p.completed<q.completed;
             return (p.schedule?p.schedule->startAt:INT64_MAX)<(q.schedule?q.schedule->startAt:INT64_MAX);});
-        c.Text(list.empty()?std::wstring(L"日程"):L"日程  "+std::to_wstring(list.size()),{day.x,day.y,day.width-36,18},12,dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
-        if(list.empty())c.Text(usable?L"这一天没有安排。":L"日程暂不可用",{day.x,day.y+26,day.width,20},13,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
+        c.Text(list.empty()?std::wstring(Text(L"日程",L"Задачи")):Text(L"日程  ",L"Задачи  ")+std::to_wstring(list.size()),{day.x,day.y,day.width-36,18},12,dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
+        if(list.empty())c.Text(usable?Text(L"这一天没有安排。",L"На этот день задач нет."):Text(L"日程暂不可用",L"Задачи недоступны"),{day.x,day.y+26,day.width,20},13,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
         const float rowH=30;const CalendarRect area{day.x,day.y+24,day.width,std::max(0.0f,day.height-24)};
         a.dayMaxScroll=std::max(0.0f,list.size()*(rowH+4)-4-area.height);
         const float scroll=std::clamp(view.boardDayScroll,0.0f,a.dayMaxScroll);
@@ -586,7 +596,7 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
         if(a.dayMaxScroll>0)ScrollThumb(c,area,scroll,a.dayMaxScroll);
     }
     // Month on the right: today filled, the selected day ringed, a dot on days with todos.
-    for(int i=0;i<7;++i)c.Text(kDays[(i+calendar::WeekStartsOn(prefs.theme))%7],{l.weekdays.x+static_cast<float>(i)*l.weekdays.width/7,l.weekdays.y,l.weekdays.width/7,l.weekdays.height},l.weekdayFont,dim);
+    for(int i=0;i<7;++i)c.Text(DayName((i+calendar::WeekStartsOn(prefs.theme))%7),{l.weekdays.x+static_cast<float>(i)*l.weekdays.width/7,l.weekdays.y,l.weekdays.width/7,l.weekdays.height},l.weekdayFont,dim);
     for(int i=0;i<42;++i){
         const auto& cell=model.Grid()[static_cast<std::size_t>(i)];
         const auto r=l.cells[static_cast<std::size_t>(i)];if(!cell.currentMonth||r.width<=0)continue;
@@ -602,7 +612,7 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
     // Upcoming: the next two weeks, two columns when there is room.
     if(const auto up=l.boardUpcoming;up.height>0){
         c.Line(up.x,up.y,up.Right(),up.y,D2D1::ColorF(1,1,1,.14f));
-        c.Text(L"近期安排",{up.x,up.y+10,up.width-40,28},12,dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
+        c.Text(Text(L"近期安排",L"Ближайшие задачи"),{up.x,up.y+10,up.width-40,28},12,dim,DWRITE_FONT_WEIGHT_SEMI_BOLD,false);
         std::vector<std::pair<std::size_t,calendar::Date>> items;
         for(int k=0;k<14&&usable;++k){
             const auto d=calendar::AddDays(today,k);if(!d)break;
@@ -618,7 +628,7 @@ void DrawBoard(Canvas& c,const CalendarLayout& l,const calendar::CalendarModel& 
         const auto lines=(items.size()+columns-1)/columns;
         a.upcomingMaxScroll=std::max(0.0f,lines*(itemH+gap)-gap-area.height+2);
         const float scroll=std::clamp(view.boardUpcomingScroll,0.0f,a.upcomingMaxScroll);
-        if(items.empty())c.Text(usable?L"未来两周没有安排":L"日程暂不可用",{up.x,up.y+44,up.width,20},13,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
+        if(items.empty())c.Text(usable?Text(L"未来两周没有安排",L"Нет задач на две недели"):Text(L"日程暂不可用",L"Задачи недоступны"),{up.x,up.y+44,up.width,20},13,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
         c.Clip(area);
         for(int n=0;n<static_cast<int>(items.size());++n){
             const auto [i,d]=items[static_cast<std::size_t>(n)];const auto& t=task(i);
@@ -661,12 +671,14 @@ void DrawSquareCalendar(Canvas& c,float w,float h,const calendar::CalendarModel&
     const auto details=calendar::LookupLunar(today);
     std::wstring lunar=TodoWide(std::string(details.lunarDate));
     if(!lunar.empty()&&lunar.rfind(L"农历",0)!=0)lunar=L"农历"+lunar;
-    const std::wstring yearMonth=std::to_wstring(today.year)+L"年"+two(today.month)+L"月",day=std::to_wstring(today.day);
+    const bool ru = ui_language::russian.load();
+    const std::wstring yearMonth=ru ? ui_language::Months[today.month-1]+std::wstring(L" ")+std::to_wstring(today.year) :
+        std::to_wstring(today.year)+L"年"+two(today.month)+L"月",day=std::to_wstring(today.day);
     const int weekday=calendar::Weekday(today);
     constexpr auto bold=DWRITE_FONT_WEIGHT_BOLD,semi=DWRITE_FONT_WEIGHT_SEMI_BOLD;
     switch(prefs.theme){
     case calendar::Theme::Tile:{
-        const std::wstring week=std::wstring(L"周")+kDays[weekday],month=std::to_wstring(today.month)+L"月";
+        const std::wstring week=DayName(weekday,L"周"),month=ru ? ui_language::Months[today.month-1] : std::to_wstring(today.month)+L"月";
         const float size=17*k,gap=5*k,weekWidth=c.Measure(week,size,bold),monthWidth=c.Measure(month,size,semi);
         const float left=ox+76*k-(weekWidth+gap+monthWidth)/2;
         c.Text(week,{left,oy+17*k,weekWidth+2,24*k},size,accent,bold,false);
@@ -674,12 +686,12 @@ void DrawSquareCalendar(Canvas& c,float w,float h,const calendar::CalendarModel&
         c.Text(day,at(0,42,152,98),82*k,text,bold);
         break;}
     case calendar::Theme::Grid:{
-        const std::wstring year=std::to_wstring(today.year)+L"年";
+        const std::wstring year=std::to_wstring(today.year)+(ru ? L"" : L"年");
         c.Text(year,at(12,9,70,18),13*k,accent,bold,false);
         const float lunarWidth=c.Measure(lunar,8.5f*k,DWRITE_FONT_WEIGHT_NORMAL);
         c.Text(lunar,{ox+140*k-lunarWidth,oy+11*k,lunarWidth+2,16*k},8.5f*k,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
         const float column=(152-16)/7.f,rowHeight=(152-46-8)/6.f;
-        for(int i=0;i<7;++i)c.Text(kDays[i],at(8+i*column,31,column,13),8*k,i==0||i==6?dim:text,semi);
+        for(int i=0;i<7;++i)c.Text(DayName(i),at(8+i*column,31,column,13),8*k,i==0||i==6?dim:text,semi);
         for(int i=0;i<42;++i){
             const auto& cell=model.Grid()[static_cast<std::size_t>(i)];
             const auto r=at(8+(i%7)*column,46+(i/7)*rowHeight,column,rowHeight);
@@ -694,15 +706,15 @@ void DrawSquareCalendar(Canvas& c,float w,float h,const calendar::CalendarModel&
         c.Text(day,at(0,30,152,74),66*k,accent,bold);
         c.Text(lunar,at(0,106,152,15),9.5f*k,text,semi);
         const int days=DaysToSpringFestival(today);
-        c.Text(days==0?L"今天过年":days>0?L"距离过年还有 "+std::to_wstring(days)+L"天":L"",at(0,122,152,15),9.5f*k,text,semi);
+        c.Text(days==0?Text(L"今天过年",L"Китайский Новый год"):days>0?Text(L"距离过年还有 ",L"До праздника ")+std::to_wstring(days)+Text(L"天",L" дн."):L"",at(0,122,152,15),9.5f*k,text,semi);
         break;}
     case calendar::Theme::Remaining:{
         SYSTEMTIME now{};GetLocalTime(&now);
         const float left=1-static_cast<float>(now.wHour*3600+now.wMinute*60+now.wSecond)/86400;
         c.Text(day,at(15,8,122,62),54*k,accent,bold,false);
-        c.Text(yearMonth+L"   星期"+kDays[weekday],at(16,72,130,15),9.5f*k,text,bold,false);
+        c.Text(yearMonth+L"   "+DayName(weekday,L"星期"),at(16,72,130,15),9.5f*k,text,bold,false);
         c.Text(lunar,at(16,88,130,15),9.5f*k,dim,DWRITE_FONT_WEIGHT_NORMAL,false);
-        c.Text(L"今日剩余    "+std::to_wstring(static_cast<int>(std::lround(left*100)))+L"%",at(16,108,130,15),9.5f*k,text,bold,false);
+        c.Text(Text(L"今日剩余    ",L"Остаток дня    ")+std::to_wstring(static_cast<int>(std::lround(left*100)))+L"%",at(16,108,130,15),9.5f*k,text,bold,false);
         const auto bar=at(16,128,120,8);
         c.Rounded(bar,bar.height/2,text,1.3f*k);
         const float inset=2.2f*k,fill=(bar.width-2*inset)*std::clamp(left,0.f,1.f);
@@ -791,11 +803,16 @@ bool CalendarRenderer::Render(const calendar::Preferences& prefs,const calendar:
     }
     const bool split=prefs.theme!=calendar::Theme::Spacious;
     const bool todoTheme=prefs.theme==calendar::Theme::Todo;
-    const std::wstring month=std::to_wstring(date.month)+L"月",year=std::to_wstring(date.year)+L"年";
-    std::wstring label=year+month;
+    const bool ru=ui_language::russian.load();
+    const std::wstring month=ru ? ui_language::Months[date.month-1] : std::to_wstring(date.month)+L"月";
+    const std::wstring year=std::to_wstring(date.year)+(ru ? L"" : L"年");
+    std::wstring label=ru ? month+L" "+year : year+month;
     if(todoTheme&&prefs.boardView==calendar::BoardView::Week){
         const auto first=WeekStart(model.Selected(),calendar::WeekStartsOn(prefs.theme));const auto last=calendar::AddDays(first,6);
-        label=std::to_wstring(first.month)+L"月"+std::to_wstring(first.day)+L"日 – "+
+        if (ru) {
+            label=ui_language::RussianDate(first.day,first.month);
+            if (last) label+=L" – "+ui_language::RussianDate(last->day,last->month);
+        } else label=std::to_wstring(first.month)+L"月"+std::to_wstring(first.day)+L"日 – "+
             (last&&last->month!=first.month?std::to_wstring(last->month)+L"月":L"")+(last?std::to_wstring(last->day)+L"日":L"");
     }
     const float labelGap=l.titleGap;
@@ -833,7 +850,7 @@ bool CalendarRenderer::Render(const calendar::Preferences& prefs,const calendar:
     }
     if(todoTheme) DrawBoard(c,l,model,prefs,view,agenda);
     else {
-    for(int i=0;i<7;++i) { CalendarRect r{l.weekdays.x+static_cast<float>(i)*l.weekdays.width/7,l.weekdays.y,l.weekdays.width/7,l.weekdays.height}; if(!covered(r)) c.Text(kDays[(i+calendar::WeekStartsOn(prefs.theme))%7],r,l.weekdayFont,Color(prefs.TextColor(),.64f),DWRITE_FONT_WEIGHT_MEDIUM); }
+    for(int i=0;i<7;++i) { CalendarRect r{l.weekdays.x+static_cast<float>(i)*l.weekdays.width/7,l.weekdays.y,l.weekdays.width/7,l.weekdays.height}; if(!covered(r)) c.Text(DayName((i+calendar::WeekStartsOn(prefs.theme))%7),r,l.weekdayFont,Color(prefs.TextColor(),.64f),DWRITE_FONT_WEIGHT_MEDIUM); }
     for(int i=0;i<42;++i) {
         const auto& day=model.Grid()[static_cast<std::size_t>(i)]; auto r=l.cells[static_cast<std::size_t>(i)]; if(covered(r)||(split&&!day.currentMonth)) continue;
         const auto lunar=calendar::LookupLunar(day.date);
@@ -909,9 +926,9 @@ bool CalendarRenderer::Render(const calendar::Preferences& prefs,const calendar:
         if(!covered(number)) c.Text(std::to_wstring(summary.day),number,l.summaryFont,text,static_cast<DWRITE_FONT_WEIGHT>(650));
         const auto lunar=calendar::LookupLunar(summary);
         const float lunarTop=number.Bottom()+l.summaryGap;
-        c.Text(TodoWide(std::string(lunar.lunarDate))+L" 周"+kDays[calendar::Weekday(summary)],{l.summary.x,lunarTop,l.summary.width,l.summaryLunarFont*1.5f},l.summaryLunarFont,Color(prefs.TextColor(),.88f));
+        c.Text(TodoWide(std::string(lunar.lunarDate))+L" "+DayName(calendar::Weekday(summary),L"周"),{l.summary.x,lunarTop,l.summary.width,l.summaryLunarFont*1.5f},l.summaryLunarFont,Color(prefs.TextColor(),.88f));
         CalendarRect remaining{l.summary.x,top+group-remainingFont*1.3f,l.summary.width,remainingFont*1.3f};
-        if(!covered(remaining)) c.Text(std::to_wstring(elapsed)+L"/"+std::to_wstring(total)+L" 今年剩余"+std::to_wstring(total-elapsed)+L"天",remaining,remainingFont,Color(prefs.TextColor(),.58f));
+        if(!covered(remaining)) c.Text(std::to_wstring(elapsed)+L"/"+std::to_wstring(total)+Text(L" 今年剩余",L" Осталось ")+std::to_wstring(total-elapsed)+Text(L"天",L" дн."),remaining,remainingFont,Color(prefs.TextColor(),.58f));
     }
     if(view.agendaOpen)DrawAgenda(c,l,model,prefs,view,w,agenda);
     else if(agenda)*agenda={};
@@ -934,11 +951,11 @@ bool CalendarRenderer::RenderPicker(const calendar::Preferences& prefs,const Cal
     c.Rounded({.5f,.5f,width-1,height-1},8,D2D1::ColorF(1,1,1,.24f),1);
     const auto text=Color(prefs.TextColor()); const float available=width-2*p;
     const CalendarRect prev{p,p,30,30},next{width-p-30,p,30,30};
-    const float yearLabelWidth=c.Measure(L"年",14,DWRITE_FONT_WEIGHT_NORMAL),yearGroupWidth=64+3+yearLabelWidth;
+    const float yearLabelWidth=c.Measure(Text(L"年",L"г."),14,DWRITE_FONT_WEIGHT_NORMAL),yearGroupWidth=64+3+yearLabelWidth;
     const CalendarRect year{(width-yearGroupWidth)/2,p,64,30};
     c.Chevron(prev,false,Color(prefs.TextColor(),v.year==1?.3f:1)); c.Chevron(next,true,Color(prefs.TextColor(),v.year==9999?.3f:1));
     c.Text(v.editing?v.draft:std::to_wstring(v.year),year,17,text,DWRITE_FONT_WEIGHT_SEMI_BOLD);
-    c.Text(L"年",{year.Right()+3,p,yearLabelWidth,30},14,text);
+    c.Text(Text(L"年",L"г."),{year.Right()+3,p,yearLabelWidth,30},14,text);
     if(v.focus==1) {
         const auto value=v.editing?v.draft:std::to_wstring(v.year);
         const float x=year.x+(year.width-c.Measure(value,17))/2;
@@ -952,12 +969,12 @@ bool CalendarRenderer::RenderPicker(const calendar::Preferences& prefs,const Cal
         if(v.selected.year==v.year&&v.selected.month==i+1) c.Rounded(r,6,Color(prefs.HighlightColor()));
         if(v.today.year==v.year&&v.today.month==i+1) c.Rounded(r,6,D2D1::ColorF(1,1,1,.3f),1);
         if(v.focus==i+3) c.Rounded(r,6,text,1.5f);
-        c.Text(std::to_wstring(i+1)+L"月",r,13,text,DWRITE_FONT_WEIGHT_MEDIUM);
+        c.Text(ui_language::russian.load() ? std::wstring(ui_language::Months[i]).substr(0,3) : std::to_wstring(i+1)+L"月",r,13,text,DWRITE_FONT_WEIGHT_MEDIUM);
     }
     const float footer=top+3*mh+2*mg+gap; c.Line(p,footer,width-p,footer,D2D1::ColorF(1,1,1,.16f));
     CalendarRect today{(width-96)/2,footer+(compact?8.0f:10.0f),96,28};
     if(v.focus==15) c.Rounded(today,6,text,1.5f);
-    c.Text(L"回到本月",today,12,text,DWRITE_FONT_WEIGHT_MEDIUM);
+    c.Text(Text(L"回到本月",L"Текущий месяц"),today,12,text,DWRITE_FONT_WEIGHT_MEDIUM);
     if(!c.Finish(bitmap))return false;
     for(unsigned y=0;y<bitmap.height;++y)for(unsigned x=0;x<bitmap.width;++x){
         auto& pixel=bitmap.pixels[static_cast<std::size_t>(y)*bitmap.width+x];

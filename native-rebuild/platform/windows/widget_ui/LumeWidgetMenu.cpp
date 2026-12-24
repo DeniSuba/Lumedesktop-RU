@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "platform/windows/ui_language.h"
 #include "platform/windows/widget_ui/window_layer_policy.h"
 #include "platform/windows/lume_window_ids.h"
 #include "LumeWidgetMenu.h"
@@ -19,6 +20,97 @@
 
 namespace
 {
+namespace ui_language = lume::platform::windows::ui_language;
+
+void TranslateMenuLabel(std::wstring& label)
+{
+    static const std::unordered_map<std::wstring_view, const wchar_t*> translations = {
+        {L"亚克力材质", L"Акрил"},
+        {L"从 Dock 移除", L"Убрать из дока"},
+        {L"从启动台移除", L"Убрать с панели запуска"},
+        {L"从收纳移除", L"Убрать из группы"},
+        {L"位置", L"Положение"},
+        {L"倒数日样式", L"Стиль счётчика"},
+        {L"关闭 Dock", L"Закрыть док"},
+        {L"关闭便签", L"Закрыть заметку"},
+        {L"关闭窗口", L"Закрыть окно"},
+        {L"关闭组件", L"Закрыть виджет"},
+        {L"关闭轮盘", L"Закрыть меню"},
+        {L"列表", L"Список"},
+        {L"列表模式", L"Список"},
+        {L"删除待办", L"Удалить задачу"},
+        {L"删除收纳", L"Удалить группу"},
+        {L"刷新天气", L"Обновить погоду"},
+        {L"固定到 Dock", L"Закрепить в доке"},
+        {L"图标", L"Значки"},
+        {L"图标模式", L"Значки"},
+        {L"地区列表不可用，打开设置", L"Выбрать регион в настройках"},
+        {L"天气样式", L"Стиль погоды"},
+        {L"居中", L"По центру"},
+        {L"展开", L"Развернуть"},
+        {L"展开模式", L"Развернуть"},
+        {L"性能样式", L"Стиль виджета"},
+        {L"手动定位", L"Выбрать город"},
+        {L"打开", L"Открыть"},
+        {L"打开所在位置", L"Открыть папку файла"},
+        {L"打开设置", L"Настройки"},
+        {L"折叠", L"Свернуть"},
+        {L"收缩模式", L"Свернуть"},
+        {L"文件…", L"Файл…"},
+        {L"文件夹…", L"Папка…"},
+        {L"新建便签", L"Новая заметка"},
+        {L"新建倒数日", L"Новый счётчик дней"},
+        {L"新建天气", L"Ещё один виджет погоды"},
+        {L"新建待办", L"Новая задача"},
+        {L"新建性能", L"Новый виджет нагрузки"},
+        {L"新建收纳", L"Новая группа"},
+        {L"新建日历", L"Новый календарь"},
+        {L"新建时光", L"Новые моменты"},
+        {L"新建时间", L"Новые часы"},
+        {L"新建番茄钟", L"Новый таймер"},
+        {L"新建频谱", L"Новый спектр"},
+        {L"新建黄历", L"Новый альманах"},
+        {L"无材质", L"Без материала"},
+        {L"日历样式", L"Стиль календаря"},
+        {L"时光样式", L"Стиль виджета"},
+        {L"时钟·城市", L"Город"},
+        {L"时钟·数字", L"Цифровые"},
+        {L"时钟·方形", L"Квадрат"},
+        {L"时钟·简约", L"Минимализм"},
+        {L"时钟·经典", L"Классика"},
+        {L"时间样式", L"Стиль часов"},
+        {L"显示方式", L"Вид"},
+        {L"普通", L"Обычный"},
+        {L"材质设置", L"Материал"},
+        {L"样式一", L"Стиль 1"},
+        {L"样式七", L"Стиль 7"},
+        {L"样式三", L"Стиль 3"},
+        {L"样式二", L"Стиль 2"},
+        {L"样式五", L"Стиль 5"},
+        {L"样式八", L"Стиль 8"},
+        {L"样式六", L"Стиль 6"},
+        {L"样式四", L"Стиль 4"},
+        {L"水平居中", L"По горизонтали"},
+        {L"液态玻璃", L"Жидкое стекло"},
+        {L"添加到 Dock", L"Добавить в док"},
+        {L"添加开始菜单", L"Добавить меню «Пуск»"},
+        {L"添加文件…", L"Добавить файл…"},
+        {L"番茄钟样式", L"Стиль таймера"},
+        {L"磨砂玻璃", L"Матовое стекло"},
+        {L"移出收纳", L"Убрать из группы"},
+        {L"移除图标", L"Убрать значок"},
+        {L"组件大小", L"Размер виджета"},
+        {L"编辑倒数日", L"Изменить дату"},
+        {L"编辑待办", L"Изменить задачу"},
+        {L"自定义快捷键", L"Сочетание клавиш"},
+        {L"重命名", L"Переименовать"},
+        {L"锁定位置", L"Закрепить"},
+        {L"音频样式", L"Стиль спектра"},
+    };
+    const auto it = translations.find(label);
+    if (it != translations.end()) label = it->second;
+}
+
 constexpr const wchar_t* kWindowClass = lume::window_ids::WidgetMenuClass;
 constexpr int kRootWidth = 250;
 constexpr int kSubmenuWidth = 170;
@@ -216,14 +308,14 @@ std::vector<MenuItem> WeatherProvinceItems(const std::string& selected)
 	for (const auto& province : WeatherLocations().provinces) {
 		MenuItem provinceItem{province.label, 0, MenuKind::WeatherCity};
 		if (!province.id.empty())
-			provinceItem.children.push_back(WeatherMenuChoice(L"全省", province.id, selected));
+			provinceItem.children.push_back(WeatherMenuChoice(ui_language::russian.load() ? L"Вся провинция" : L"全省", province.id, selected));
 		for (const auto& city : province.cities) {
 			if (city.districts.empty()) {
 				if (!city.id.empty()) provinceItem.children.push_back(WeatherMenuChoice(city.label, city.id, selected));
 				continue;
 			}
 			MenuItem cityItem{city.label, 0, MenuKind::WeatherDistrict};
-			if (!city.id.empty()) cityItem.children.push_back(WeatherMenuChoice(L"全市", city.id, selected));
+			if (!city.id.empty()) cityItem.children.push_back(WeatherMenuChoice(ui_language::russian.load() ? L"Весь город" : L"全市", city.id, selected));
 			for (const auto& district : city.districts)
 				cityItem.children.push_back(WeatherMenuChoice(district.label, district.id, selected));
 			provinceItem.children.push_back(std::move(cityItem));
@@ -691,7 +783,7 @@ UINT ShowPopup(HWND owner, POINT position, MenuKind kind,
 	int x, int y, int scalePercent, bool locked,
 	const std::vector<MenuItem>* rootItems = nullptr, MaterialMenu material = {},
 	int calendarTheme = 0, int timeStyle = 0, bool compact = false,
-	LumeWidgetMenu::Scope scope = LumeWidgetMenu::Scope::Desktop, OrganizerMenuOptions organizer = {}, int clockMaterial = -1);
+	LumeWidgetMenu::Scope scope = LumeWidgetMenu::Scope::Desktop, OrganizerMenuOptions organizer = {}, int clockMaterial = -1, bool builtIn = true);
 
 void OpenSubmenu(MenuState* state, int index)
 {
@@ -960,7 +1052,7 @@ bool RegisterWindowClass()
 UINT ShowPopup(HWND owner, POINT position, MenuKind kind,
 	int x, int y, int scalePercent, bool locked,
 	const std::vector<MenuItem>* rootItems, MaterialMenu material, int calendarTheme, int timeStyle, bool compact,
-	LumeWidgetMenu::Scope scope, OrganizerMenuOptions organizer, int clockMaterial)
+	LumeWidgetMenu::Scope scope, OrganizerMenuOptions organizer, int clockMaterial, bool builtIn)
 {
 	if (!RegisterWindowClass()) return 0;
 	// Own the graphics lifetime as well as the modal window. Some callers
@@ -1015,6 +1107,15 @@ UINT ShowPopup(HWND owner, POINT position, MenuKind kind,
 		};
 	}
 	else AddMaterialItems(&state);
+
+    // Caller-supplied actions and place names are data, not built-in menu strings.
+    if (ui_language::russian.load()) {
+        state.width += 48;
+        if (builtIn && kind != MenuKind::WeatherProvince && kind != MenuKind::WeatherCity &&
+            kind != MenuKind::WeatherDistrict) {
+            for (auto& item : state.items) TranslateMenuLabel(item.label);
+        }
+    }
 
 	HDC dpiContext = GetDC(owner);
 	const UINT windowDpi = GetMenuWindowDpi(owner);
@@ -1258,7 +1359,7 @@ UINT LumeWidgetMenu::ShowItems(HWND owner, POINT position, const std::vector<Act
     for (const auto& action : actions)
         items.push_back({action.label, action.command, MenuKind::Root, MenuIcon::None,
             action.label.empty() && !action.command, false, action.enabled});
-    return ShowPopup(owner, position, MenuKind::Root, 0, 0, 100, false, &items, {}, 0, 0, compact, scope);
+    return ShowPopup(owner, position, MenuKind::Root, 0, 0, 100, false, &items, {}, 0, 0, compact, scope, {}, -1, false);
 }
 
 UINT LumeWidgetMenu::ShowNotes(HWND owner, POINT position, bool frosted, bool locked, bool acrylic)
@@ -1372,6 +1473,7 @@ UINT LumeWidgetMenu::ShowLaunchpadAddKind(HWND owner, POINT position)
 
 UINT LumeWidgetMenu::ShowScreenshotPin(HWND owner, POINT position)
 {
+    if (ui_language::russian.load()) return ShowItems(owner, position, {{L"Копировать", 1}, {L"Сохранить", 2}, {L"Масштаб 100 %", 3}, {L"Закрыть", 4}});
     return ShowItems(owner, position, {{L"复制", 1}, {L"保存", 2}, {L"100% 缩放", 3}, {L"关闭", 4}});
 }
 

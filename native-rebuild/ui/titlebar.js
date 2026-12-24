@@ -5,10 +5,33 @@ import {localizeChinese} from './localization.js';
 const icon = (path) =>
   `<svg class="svg-inline--fa" viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
 const labels={
-  'zh-CN':{login:'登录',loginTitle:'登录 Lume',menu:'打开账户菜单',account:'Lume 账户菜单',user:'用户设置',logout:'退出登录',
+  'zh-CN':{window:'Lume 窗口栏',login:'登录',loginTitle:'登录 Lume',menu:'打开账户菜单',account:'Lume 账户菜单',user:'用户设置',logout:'退出登录',
     restoring:'正在恢复...',reconnecting:'等待重新连接',authorizing:'登录中...',cancel:'取消登录',working:'正在处理...',fallback:'Lume 用户',
     settings:'设置',music:'音乐',wallpaper:'壁纸',minimize:'最小化',maximize:'全屏',restore:'还原',close:'关闭',vip:'VIP 会员'},
-  en:{login:'Sign in',loginTitle:'Sign in to Lume',menu:'Open account menu',account:'Lume account menu',user:'User settings',logout:'Sign out',
+  ru: {
+    window: "Панель окна Lume",
+    login: "Войти",
+    loginTitle: "Войти в Lume",
+    menu: "Открыть меню учётной записи",
+    account: "Меню учётной записи Lume",
+    user: "Учётная запись",
+    logout: "Выйти",
+    restoring: "Восстановление…",
+    reconnecting: "Ожидание подключения",
+    authorizing: "Вход…",
+    cancel: "Отменить вход",
+    working: "Обработка…",
+    fallback: "Пользователь Lume",
+    settings: "Настройки",
+    music: "Музыка",
+    wallpaper: "Обои",
+    minimize: "Свернуть",
+    maximize: "Во весь экран",
+    restore: "Восстановить",
+    close: "Закрыть",
+    vip: "VIP-подписка",
+  },
+  en:{window:'Lume window controls',login:'Sign in',loginTitle:'Sign in to Lume',menu:'Open account menu',account:'Lume account menu',user:'User settings',logout:'Sign out',
     restoring:'Restoring...',reconnecting:'Waiting to reconnect',authorizing:'Signing in...',cancel:'Cancel sign-in',working:'Working...',fallback:'Lume user',
     settings:'Settings',music:'Music',wallpaper:'Wallpaper',minimize:'Minimize',maximize:'Fullscreen',restore:'Restore',close:'Close',vip:'VIP member'},
 };
@@ -18,7 +41,7 @@ labels['zh-TW']=Object.fromEntries(Object.entries(labels['zh-CN']).map(([key,val
 
 /**
  * update(fullscreen) 保持旧接口；setSurface('music'|'panel') 更新共享入口。
- * updateAccount(snapshot) 只接受公开确认快照；setLanguage('zh-CN'|'en')。
+ * updateAccount(snapshot) 只接受公开确认快照；setLanguage('zh-CN'|'zh-TW'|'en'|'ru')。
  * onSettings(section) 负责主页面导航；onMusic() 仅在提供时加入音乐入口；onLogin/onLogout 若提供则替代默认 bridge.account 调用，
  * 应同步返回 true/false（可直接传账号控制器 login/logout），不得重复发送。取消始终经 bridge。
  * setAccountBusy(boolean) 接收组合层传入的账号忙碌状态，不读取其他组件的 DOM。
@@ -82,6 +105,7 @@ export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
       restoring?(!state.busy && state.error?t.reconnecting:t.restoring):t.login;
     const error=accountErrorMessage(localError || state.error,language);
     root.lang=language;
+    host.setAttribute('aria-label',t.window);
     $('[data-lume-account-label]').textContent=label;
     $('[data-lume-account-name]').textContent=p?.displayName || '';
     login.setAttribute('aria-label',authorizing?t.cancel:p?t.menu:restoring?label:t.loginTitle);
@@ -217,7 +241,7 @@ export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
       if(!message.busy)pending=null;
       localError='';sync();return true;
     },
-    setLanguage(value) {if(disposed)return;language=['en','zh-TW'].includes(value)?value:'zh-CN';sync();},
+    setLanguage(value) {if(disposed)return;language=['en','ru','zh-TW'].includes(value)?value:'zh-CN';sync();},
     setAccountBusy(value) {if(disposed)return;accountBusy=!!value;sync();},
     dispose() {
       if(disposed)return;

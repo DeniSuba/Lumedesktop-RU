@@ -13,7 +13,7 @@ export function momentsSummary(p){
   const count=p.items.length;
   if(!count)return t('还没有添加照片或视频','No photos or videos yet');
   const videos=p.items.filter(item=>item.video).length,photos=count-videos;
-  return [photos?t(`${photos} 张照片`,`${photos} photo${photos===1?'':'s'}`):'',videos?t(`${videos} 个视频`,`${videos} video${videos===1?'':'s'}`):'']
+  return [photos?t(`${photos} 张照片`,`${photos} photo${photos===1?'':'s'}`, `${photos} фото`):'',videos?t(`${videos} 个视频`,`${videos} video${videos===1?'':'s'}`, `${videos} видео`):'']
     .filter(Boolean).join(t('，',', '));
 }
 export function momentsStatus(state){

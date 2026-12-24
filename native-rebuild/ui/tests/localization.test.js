@@ -939,3 +939,23 @@ test("startup resource failures use the active language and never report ready",
     }, { startupFailure: true });
   }
 });
+
+test("Russian labels, localized search and dates preserve original content", async () => {
+  const { t } = await import("../localization.js");
+  const { accountErrorMessage } = await import("../account.js");
+  const { dayLabel, weekdayName } = await import("../todo-common.js");
+  const state = initialState();
+  assert.equal(setLanguage("ru"), "ru");
+  assert.equal(t("设置", "Settings"), "Настройки");
+  assert.equal(t("新功能", "Untranslated feature"), "Untranslated feature");
+  assert.match(pages.toolbar("home"), /Главная/);
+  assert.match(pages.catalog(state, true), /Задачи на сегодня/);
+  assert.match(pages.search({ ...state, query: "ПОГОДА" }), />Погода<\/h3>/);
+  assert.match(pages.search({ ...state, query: "天气" }), />Погода<\/h3>/);
+  assert.match(weekdayName("2026-01-01"), /четверг/);
+  assert.match(dayLabel("2026-01-01", "2026-03-01"), /янв/);
+  assert.equal(accountErrorMessage("login-cancelled", "ru"), "Вход отменён.");
+  assert.equal(catalogData.widgets.find(item => item.id === "weather").title, "天气");
+  assert.equal(setLanguage("en"), "en");
+  assert.match(pages.toolbar("home"), />Home</);
+});

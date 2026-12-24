@@ -158,7 +158,7 @@ export function createComponentSettingsCommands({getState,request,send,showNotic
         else {
           target.value=String(state.minimize[key]);
           showNotice(t(`${key==='durationMs'?'动画时长':'任务栏显示时长'}需要填写 ${min} 到 ${max} 毫秒的整数`,
-            `${key==='durationMs'?'Animation duration':'Taskbar display duration'} must be an integer between ${min} and ${max} milliseconds.`));
+            `${key==='durationMs'?'Animation duration':'Taskbar display duration'} must be an integer between ${min} and ${max} milliseconds.`, `${key==='durationMs'?'Длительность анимации':'Время показа панели задач'} — целое число от ${min} до ${max} мс.`));
         }
         return true;
       }

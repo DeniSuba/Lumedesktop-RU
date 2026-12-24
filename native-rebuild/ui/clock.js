@@ -1,6 +1,6 @@
 import {settingsFrame, settingsSelect, syncSettingsControlBusy, syncSettingsSelect,settingsReset,settingsColor,syncSettingsColor,settingsGroup} from "./settings-frame.js";
 import {settingsRange,syncSettingsRange} from "./settings-range.js";
-import { t } from "./localization.js";
+import { t, getLanguage } from "./localization.js";
 import {glassSettingsSection} from "./glass-settings.js";
 const styles=()=>[["welfare",t("样式一","Style 1")],["mond",t("样式二","Style 2")],["insideDream",t("样式三","Style 3")],["simple",t("样式四","Style 4")],["largeDate",t("样式五","Style 5")],["analogClassic",t("时钟·经典","Clock · Classic")],["digitalCard",t("时钟·数字","Clock · Digital")],["analogMinimal",t("时钟·简约","Clock · Minimal")],["analogSquare",t("时钟·方形","Clock · Square")],["cityCard",t("时钟·城市","Clock · City")]];
 const cards=["analogClassic","digitalCard","analogMinimal","analogSquare","cityCard"];
@@ -30,7 +30,8 @@ export function clockPage(state,tab="settings") {
 }
 export function updateClockPreview(host, style, now = new Date(), appearance = {}) {
   if (!host) return;
-  const day = now.toLocaleDateString("en-US", { weekday: "long" }),
+  const russian = getLanguage() === "ru";
+  const day = now.toLocaleDateString(russian ? "ru-RU" : "en-US", { weekday: "long" }),
     month = now.toLocaleDateString("en-US", { month: "long" }),
     date = String(now.getDate()).padStart(2, "0");
   const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -44,12 +45,15 @@ export function updateClockPreview(host, style, now = new Date(), appearance = {
   }
   if(style === "simple" || style === "largeDate") {
     const weekday=["周日","周一","周二","周三","周四","周五","周六"][now.getDay()];
-    const dateText=style === "simple" ? `${now.getMonth()+1}月${now.getDate()}日 ${weekday}` :
+    const dateText=russian ? now.toLocaleDateString("ru-RU",style==="simple" ?
+      {weekday:"short",day:"numeric",month:"long"} : {}) : style === "simple" ? `${now.getMonth()+1}月${now.getDate()}日 ${weekday}` :
       `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,"0")}.${date}`;
     host.innerHTML=`<div class="clock-date">${dateText}</div><div class="clock-time">${time}:${String(now.getSeconds()).padStart(2,"0")}</div>`;
     return;
   }
-  const dateText =
+  const dateText = russian ? now.toLocaleDateString("ru-RU", {
+    day:"numeric", month:"long", year:style==="welfare"?undefined:"numeric"
+  }) :
     style === "welfare"
       ? `${date} ${month}`
       : style === "mond"

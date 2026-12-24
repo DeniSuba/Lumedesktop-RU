@@ -1,4 +1,5 @@
 #include "platform/windows/application_tray.h"
+#include "platform/windows/ui_language.h"
 #include "platform/windows/lume_window_ids.h"
 #include "platform/windows/widget_ui/LumeWidgetMenu.h"
 #include "platform/windows/lume_resource.h"
@@ -27,6 +28,8 @@ bool ApplicationTray::AddIcon() {
     return Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
 }
 bool ApplicationTray::ShowDiagnosticNotice(bool english) {
+    if (ui_language::russian.load())
+        return ShowNotice(L"Диагностика Lume", L"Эффекты рабочего стола могут работать неправильно. Нажмите для просмотра диагностики.");
     if(!window_)return false;
     NOTIFYICONDATAW notice{};
     notice.cbSize=sizeof(notice);notice.hWnd=window_;notice.uID=1;
@@ -97,8 +100,11 @@ LRESULT CALLBACK ApplicationTray::WindowProc(HWND hwnd,UINT message,WPARAM wpara
         else if(lparam == NIN_BALLOONUSERCLICK) { if(self->handler_) self->handler_(TrayAction::OpenDiagnostics); }
         else if(lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU) {
             POINT point{}; GetCursorPos(&point); SetForegroundWindow(hwnd);
+            const bool ru = ui_language::russian.load();
             const UINT result=LumeWidgetMenu::ShowItems(hwnd,point,
-                {{L"打开 Lume",1},{L"导出诊断报告",3},{L"",0},{L"退出 Lume",2}},true,LumeWidgetMenu::Scope::Application);
+                {{ru ? L"Открыть Lume" : L"打开 Lume",1},
+                 {ru ? L"Экспорт диагностики" : L"导出诊断报告",3},{L"",0},
+                 {ru ? L"Выйти из Lume" : L"退出 Lume",2}},true,LumeWidgetMenu::Scope::Application);
             PostMessageW(hwnd,WM_NULL,0,0);
             if (self->handler_) {
                 if (const auto action = MapTrayCommand(result)) self->handler_(*action);

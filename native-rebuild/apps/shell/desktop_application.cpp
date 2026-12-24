@@ -2,6 +2,7 @@
 #include "platform/windows/folia_runtime_download.h"
 #include "apps/shell/desktop_service_lifecycle.h"
 #include "platform/windows/text_util.h"
+#include "platform/windows/ui_language.h"
 #include "platform/windows/lume_window_ids.h"
 #include "platform/windows/ui_stall_trace.h"
 #include "apps/shell/calendar_session.h"
@@ -101,7 +102,11 @@ WallpaperSessionOptions WallpaperOptions(const DesktopApplicationOptions& option
     return wallpaper;
 }
 ApplicationSettingsOptions SettingsOptions(const DesktopApplicationOptions& options) {
-    auto settings=options.applicationSettings;settings.verification=options.verification;return settings;
+    auto settings = options.applicationSettings;
+    settings.verification = options.verification;
+    if (!settings.verification && PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN)
+        settings.firstRunLanguage = "ru";
+    return settings;
 }
 AccountSessionOptions AccountOptions(const DesktopApplicationOptions& options) {
     auto account=options.accountOptions;account.verification=options.verification;return account;
@@ -525,7 +530,17 @@ struct DesktopApplication::State {
                     SetGamePreferences(settings);
                 }
                 Post(message);
-                if(!exiting){dynamicIsland.SetEnglish(applicationSettings.Preferences().language=="en");lume::platform::windows::TodoSheetWindow::SetEnglish(applicationSettings.Preferences().language=="en");lume::platform::windows::ControlCenterWindow::SetEnglish(applicationSettings.Preferences().language=="en");updateNotifications.SetLanguage(applicationSettings.Preferences().language=="en");updateNotifications.Wake();Wake();}
+                if (!exiting) {
+                    const auto language = applicationSettings.Preferences().language;
+                    ui_language::russian.store(language == "ru");
+                    const bool english = lume::application_settings::UseEnglishFallback(language);
+                    dynamicIsland.SetEnglish(english);
+                    lume::platform::windows::TodoSheetWindow::SetEnglish(english);
+                    lume::platform::windows::ControlCenterWindow::SetEnglish(english);
+                    updateNotifications.SetLanguage(english);
+                    updateNotifications.Wake();
+                    Wake();
+                }
             },
             [this](const application_settings::Preferences::PerformanceSettings& settings) {
                 return wallpaper.SetPerformanceSettings(settings);
@@ -565,7 +580,7 @@ struct DesktopApplication::State {
                 [this](const ReminderNotice& notice){if(!exiting)dynamicIsland.RecordTodoReminder(notice.title,notice.time,notice.taskId);}}) {
         applicationSettings.SetUpdateObserver([this](bool manual,const application_settings::ManifestResult& result){
             if(exiting)return;
-            updateNotifications.SetLanguage(applicationSettings.Preferences().language=="en");
+            updateNotifications.SetLanguage(lume::application_settings::UseEnglishFallback(applicationSettings.Preferences().language));
             updateNotifications.OnCheckCompleted(manual,result);
         });
         todos->SetChanged([this]{
@@ -975,7 +990,7 @@ struct DesktopApplication::State {
         lifecycle.Add({"radial",30,[this]{if(options.radialVisible)radial.Restore();},stop(radial),[this]{return radial.Running();}});
         lifecycle.Add({"dock",40,start(dock),stop(dock),[this]{return dock.Running()||dock.Snapshot().enabled;}});
         lifecycle.Add({"island",50,[this]{
-            const bool english=applicationSettings.Preferences().language=="en";
+            const bool english=lume::application_settings::UseEnglishFallback(applicationSettings.Preferences().language);
             dynamicIsland.SetEnglish(english);TodoSheetWindow::SetEnglish(english);ControlCenterWindow::SetEnglish(english);dynamicIsland.Restore();
         },stop(dynamicIsland),[this]{return dynamicIsland.Running();}});
         lifecycle.Add({"music-desktop",70,[this]{if(!options.musicDesktop.path.empty()){musicDesktop.Restore();RestoreMusicDesktopExtras();}},
@@ -1125,6 +1140,11 @@ struct DesktopApplication::State {
         if(signature.empty()||!diagnosticTray||options.verification||exiting)return;
         std::string titles;
         for(const auto& check:checks)if(check.status==CheckStatus::Problem)titles+=(titles.empty()?"":"、")+check.title;
+        if (ui_language::russian.load()) {
+            diagnosticTray->ShowNotice(L"Проверка Lume обнаружила проблемы",
+                L"Некоторые компоненты могут работать некорректно. Нажмите, чтобы узнать подробности.");
+            return;
+        }
         diagnosticTray->ShowNotice(L"Lume 自检发现问题",Wide("“"+titles+"”可能无法正常工作。点击查看原因和解决办法。"));
     }
     void DrainReport() {
@@ -1160,7 +1180,7 @@ struct DesktopApplication::State {
         if(options.verification||!diagnosticTray)return;
         const auto now=GetTickCount64();
         if(lastDiagnosticNotice&&now-lastDiagnosticNotice<300000)return;
-        if(diagnosticTray->ShowDiagnosticNotice(applicationSettings.Preferences().language=="en"))
+        if(diagnosticTray->ShowDiagnosticNotice(lume::application_settings::UseEnglishFallback(applicationSettings.Preferences().language)))
             lastDiagnosticNotice=now;
     }
     void PostDiagnosticsState() {
@@ -1418,13 +1438,14 @@ struct DesktopApplication::State {
                 " topmost="+std::to_string((GetWindowLongPtrW(window,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0)+
                 " visible="+std::to_string(IsWindowVisible(window)!=FALSE));
         };
+        ui_language::russian.store(applicationSettings.Preferences().language == "ru");
         lifecycle.Restore();
         // Capture initial state only when the diagnostics feature is enabled.
         if constexpr(diagnostics::FeatureEnabled)for(const auto& snapshot:{clock.State(),calendar.State(),performance.State(),spectrum.State(),
             almanac.State(),todayTodo.State(),weather.State(),organizer.State(),dock.State(),desktopIcons.State(),
             taskbar.State(),minimize.State(),wallpaper.State(),applicationSettings.State()})
             RecordDiagnosticMessage(Utf8(snapshot));
-        updateNotifications.SetLanguage(applicationSettings.Preferences().language=="en");updateNotifications.Start();
+        updateNotifications.SetLanguage(lume::application_settings::UseEnglishFallback(applicationSettings.Preferences().language));updateNotifications.Start();
         reminders.UpdateAppearance(Appearance());remindersStarted=true;reminders.Start();
         // Restack desktop widgets when Explorer replaces the desktop host after
         // they were shown (late desktop at boot, wallpaper WorkerW, Explorer restart).

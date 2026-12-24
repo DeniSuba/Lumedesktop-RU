@@ -13,6 +13,9 @@ int main() {
         LR"({"version":1,"scope":"app-settings","action":"language","value":"en"})");
     Check(language && language->action == ApplicationSettingsAction::Language && language->language == "en",
           "language command reaches the typed backend");
+    const auto russian = ParseApplicationSettingsPageJson(
+        LR"({"version":1,"scope":"app-settings","action":"language","value":"ru"})");
+    Check(russian && russian->language == "ru", "Russian language is accepted by the typed backend");
     const auto traditional = ParseApplicationSettingsPageJson(
         LR"({"version":1,"scope":"app-settings","action":"language","value":"zh-TW"})");
     Check(traditional && traditional->language == "zh-TW", "traditional Chinese language is accepted by the typed backend");

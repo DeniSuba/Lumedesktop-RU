@@ -195,7 +195,7 @@ const unmountExpandedWidgets=mountExpandedWidgetPicker(content,{
   onChange:code=>request('dynamicIsland','expandedLayout',code),
 });
 function notify(title) {
-  showNotice(t(`${title}暂未接入`,`${title} is not yet available`));
+  showNotice(t(`${title}暂未接入`,`${title} is not yet available`, `${title} пока недоступно`));
 }
 function showNotice(text, options) {
   notices.show(text, options);
@@ -909,9 +909,9 @@ const unsubscribe = bridge.subscribe((message) => {
       const component=({dock:'Dock',taskbar:t('任务栏','Taskbar'),wallpaper:t('壁纸','Wallpaper')})[mismatch.component]||mismatch.component;
       showNotice(newlyDetected.length>1
         ? t(`诊断发现 ${newlyDetected.length} 个效果不一致，包括 ${component}（当前状态：${mismatch.actual}）`,
-          `Diagnostics found ${newlyDetected.length} effect mismatches, including ${component} (observed: ${mismatch.actual}).`)
+          `Diagnostics found ${newlyDetected.length} effect mismatches, including ${component} (observed: ${mismatch.actual}).`, `Обнаружено расхождений в эффектах — ${newlyDetected.length}. Среди них «${component}» (состояние — ${mismatch.actual}).`)
         : t(`诊断发现 ${component} 已启用，但当前状态与预期不符（${mismatch.actual}）`,
-          `Diagnostics found ${component} enabled, but its observed state differs from the expected effect (${mismatch.actual}).`));
+          `Diagnostics found ${component} enabled, but its observed state differs from the expected effect (${mismatch.actual}).`, `Компонент «${component}» включён, но его состояние отличается от ожидаемого (${mismatch.actual}).`));
     }
     for(const key of [...announcedDiagnosticMismatches])if(!currentKeys.has(key))announcedDiagnosticMismatches.delete(key);
     for(const key of [...announcedDiagnosticFaults]) {

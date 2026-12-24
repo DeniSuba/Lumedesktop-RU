@@ -113,6 +113,12 @@ svg {
   white-space: nowrap;
   transition: color 0.22s;
 }
+/* Equal tab widths keep the moving highlight aligned with longer Russian labels. */
+:lang(ru) .module-tab {
+  padding-inline: 4px;
+  min-width: clamp(92px, 11vw, 128px);
+  font-size: clamp(12px, 1.25vw, 14px);
+}
 .module-tab.active {
   color: #15171b;
 }

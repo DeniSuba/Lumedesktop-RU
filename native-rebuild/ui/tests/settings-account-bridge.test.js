@@ -173,3 +173,13 @@ test("disconnected and throwing hosts fail new commands without claiming persist
     assert.equal(bridge.applicationSettings("language", { value: "en" }), false);
   }
 });
+
+test("Russian is accepted by the settings command and snapshot validators", () => {
+  const sent = [];
+  const bridge = createBridge({ postMessage: message => sent.push(message) });
+  assert.equal(bridge.applicationSettings("language", { value: "ru" }), true);
+  assert.deepEqual(sent, [{ version: 1, scope: "app-settings", action: "language", value: "ru" }]);
+  assert.equal(validHostMessage(settings({ language: "ru" })), true);
+  assert.equal(bridge.applicationSettings("language", { value: "ru-RU" }), false);
+  assert.equal(validHostMessage(settings({ language: "ru-RU" })), false);
+});

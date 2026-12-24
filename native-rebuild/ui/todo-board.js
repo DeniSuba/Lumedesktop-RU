@@ -146,7 +146,7 @@ export function mountTodoBoards(root,{bridge,notify=()=>{}}={}){
     const steps=task.subtasks||[];if(!steps.length)return '';
     const done=steps.filter(step=>step.completed).length,open=s.expanded.has(task.id);
     return `<div class="tb-sub${open?' is-open':''}">
-      <button type="button" class="tb-sub__chip${done===steps.length?' is-complete':''}" data-tb-steps-toggle="${h(task.id)}" aria-expanded="${open}" aria-label="${h(t(`子任务 ${done}/${steps.length}`,`Sub-steps ${done} of ${steps.length}`))}">
+      <button type="button" class="tb-sub__chip${done===steps.length?' is-complete':''}" data-tb-steps-toggle="${h(task.id)}" aria-expanded="${open}" aria-label="${h(t(`子任务 ${done}/${steps.length}`,`Sub-steps ${done} of ${steps.length}`, `Подзадачи ${done} из ${steps.length}`))}">
         ${icon.steps}<span>${done}/${steps.length}</span><i style="--p:${done/steps.length}"></i>${icon.chevron}</button>
       <div class="tb-collapse${open?' is-open':''}"><div class="tb-collapse__inner"><ul class="tb-sub__list">${open?steps.map(step=>`<li class="${step.completed?'is-done':''}">
         <button type="button" class="tb-step-check" data-tb-step-check="${h(task.id)}" data-step="${h(step.id)}" role="checkbox" aria-checked="${step.completed}" aria-label="${h(step.title)}" ${data.writable?'':'disabled'}>${icon.check}</button>
@@ -219,7 +219,7 @@ export function mountTodoBoards(root,{bridge,notify=()=>{}}={}){
     }
     const list=(byDay.get(s.selected)||[]).slice().sort((a,b)=>Number(a.completed)-Number(b.completed)||(a.time||'99').localeCompare(b.time||'99'));
     const open=list.filter(task=>!task.completed).length;
-    const monthName=t(`${year} 年 ${month} 月`,new Date(year,month-1,1).toLocaleDateString('en-US',{year:'numeric',month:'long'}));
+    const monthName=t(`${year} 年 ${month} 月`,new Date(year,month-1,1).toLocaleDateString('en-US',{year:'numeric',month:'long'}), new Date(year,month-1,1).toLocaleDateString('ru-RU',{year:'numeric',month:'long'}));
     const selected=fromKey(s.selected);
     const markup=`
       <div class="tb-cal">
@@ -230,8 +230,8 @@ export function mountTodoBoards(root,{bridge,notify=()=>{}}={}){
         <div class="tb-cal__grid">${cells}</div>
       </div>
       <div class="tb-agenda">
-        <header><div><h3>${h(t(`${selected.getMonth()+1}月${selected.getDate()}日 ${weekdayName(s.selected)}`,`${weekdayName(s.selected)}, ${selected.toLocaleDateString('en-US',{month:'long',day:'numeric'})}`))}</h3>
-          <p>${h(t(`${open} 项待办 · ${list.length-open} 项已完成`,`${open} open · ${list.length-open} done`))}</p></div>
+        <header><div><h3>${h(t(`${selected.getMonth()+1}月${selected.getDate()}日 ${weekdayName(s.selected)}`,`${weekdayName(s.selected)}, ${selected.toLocaleDateString('en-US',{month:'long',day:'numeric'})}`, selected.toLocaleDateString('ru-RU',{weekday:'long',month:'long',day:'numeric'})))}</h3>
+          <p>${h(t(`${open} 项待办 · ${list.length-open} 项已完成`,`${open} open · ${list.length-open} done`, `Открыто ${open} · Выполнено ${list.length-open}`))}</p></div>
           ${data.writable?`<button type="button" class="tb-icon" data-tb-new-day="${s.selected}" aria-label="${t('在这一天添加任务','Add a task on this day')}">${icon.plus}</button>`:''}</header>
         ${list.length?`<ul class="tb-agenda__list">${list.map(task=>`<li class="${task.completed?'is-done':''}" style="--tc:${COLOR_RGB[task.color]||'rgba(255,255,255,.34)'}">
             <button type="button" class="tb-check tb-check--small" data-tb-toggle="${h(task.id)}" role="checkbox" aria-checked="${task.completed}" aria-label="${h(task.title)}" ${data.writable?'':'disabled'}>${icon.check}</button>
@@ -244,7 +244,7 @@ export function mountTodoBoards(root,{bridge,notify=()=>{}}={}){
     const open=data.tasks.filter(task=>!task.completed).length,done=data.tasks.length-open;
     const summary=board.querySelector('[data-tb-summary]');
     summary.textContent=!data.loaded?t('正在读取待办…','Loading tasks…'):!data.available?t('待办存储暂不可用','The to-do store is unavailable'):
-      t(`${open} 项待办 · ${done} 项已完成`,`${open} open · ${done} completed`)+(data.writable?'':t(' · 只读',' · read-only'));
+      t(`${open} 项待办 · ${done} 项已完成`,`${open} open · ${done} completed`, `Открыто ${open} · Выполнено ${done}`)+(data.writable?'':t(' · 只读',' · read-only'));
     const counts={all:0,today:0,week:0,overdue:0},[weekStart,weekEnd]=weekRange(today());
     for(const task of data.tasks){
       if(task.completed)continue;counts.all++;

@@ -16,6 +16,15 @@ inline constexpr char NativeRuntime[] = "native-win32";
 inline constexpr char NativeChannel[] = "native-verification";
 inline constexpr char ManifestUrl[] = "https://lumedesktop.com/updates.json";
 
+inline constexpr bool IsSupportedLanguage(std::string_view value) noexcept {
+    return value == "zh-CN" || value == "zh-TW" || value == "en" || value == "ru";
+}
+
+// Native surfaces with only Chinese and English resources use English for Russian.
+inline constexpr bool UseEnglishFallback(std::string_view value) noexcept {
+    return value == "en" || value == "ru";
+}
+
 struct Preferences {
     std::string language = "zh-CN";
     struct PerformanceSettings {
@@ -150,7 +159,7 @@ public:
     Service(IPreferencesFile& file, IStartupRegistration& startup, std::wstring executable,
             std::function<bool(const Preferences::PerformanceSettings&)> applyPerformanceSettings,
             const Cancellation* cancellation = nullptr,
-            bool restoreStartup = true);
+            bool restoreStartup = true, std::string_view firstRunLanguage = "zh-CN");
     template <typename LegacyApply,
               std::enable_if_t<std::is_invocable_r_v<bool, LegacyApply&, bool>, int> = 0>
     Service(IPreferencesFile& file, IStartupRegistration& startup, std::wstring executable,
@@ -206,6 +215,7 @@ private:
     bool autostartIntent_ = true;
     bool initializeAutostart_ = false;
     bool restoreStartup_ = true;
+    std::string firstRunLanguage_;
     bool restored_ = false;
     bool writable_ = false;
     bool compatibleUpdate_ = false;
