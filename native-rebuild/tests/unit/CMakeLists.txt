@@ -225,6 +225,9 @@ target_compile_definitions(lume-wallpaper-session-test PRIVATE WIN32_LEAN_AND_ME
 lume_enable_native_warnings(lume-wallpaper-session-test)
 add_test(NAME lume-wallpaper-session-test COMMAND lume-wallpaper-session-test)
 set_tests_properties(lume-wallpaper-session-test PROPERTIES TIMEOUT 45)
+# Focused new source lifecycle test is also exercised by the full suite above.
+add_test(NAME lume-wallpaper-session-custom-source-test COMMAND lume-wallpaper-session-test --custom-source-only)
+set_tests_properties(lume-wallpaper-session-custom-source-test PROPERTIES TIMEOUT 15)
 add_executable(lume-wallpaper-catalog-library-test wallpaper_catalog_library_test.cpp)
 target_link_libraries(lume-wallpaper-catalog-library-test PRIVATE lume-core)
 lume_enable_native_warnings(lume-wallpaper-catalog-library-test)

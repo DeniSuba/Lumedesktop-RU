@@ -1,0 +1,128 @@
+name: DeniDesk custom sources signed-original preview
+on:
+  push:
+    branches: [denidesk-custom-sources]
+    paths: ['.github/workflows/denidesk-custom-package.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify and install exact original into disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'LumeSetup-1.1.7.exe'
+          $dst = Join-Path $env:RUNNER_TEMP 'LumeOriginal'
+          $log = Join-Path $env:RUNNER_TEMP 'lume-install.log'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/HloongDev/Lumedesktop/releases/download/v1.1.7/LumeSetup-1.1.7.exe' -OutFile $setup
+          if ((Get-FileHash -LiteralPath $setup).Hash -ne '7042F5E4D62E28837BEB8357E4211D36E720E3E4DC7DCC032A14DFD94177E1FB') { throw 'Official installer digest mismatch' }
+          $sig = Get-AuthenticodeSignature -FilePath $setup
+          Write-Host "Installer signature: $($sig.Status)"
+          if ($sig.Status -ne 'Valid') { throw 'Original installer signature did not validate' }
+          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=','/LUMEUPDATE=0',('/DIR="' + $dst + '"'),('/LOG="' + $log + '"')) -PassThru -Wait
+          if ($p.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log -Tail 30 }; throw "Original setup exit $($p.ExitCode)" }
+          if (Get-Process LumeShell -ErrorAction SilentlyContinue) { throw 'Unexpected original shell launch' }
+          if (!(Test-Path "$dst/taskbar-runtime/SHA256SUMS.txt")) { throw 'Official install is missing taskbar runtime' }
+          if ((Get-FileHash "$dst/taskbar-runtime/SHA256SUMS.txt").Hash -ne '751BE5281DD934D9014AC3DAB2C98BB747A6D5C9DA2608367227074D9C15EEE1') { throw 'Official signed taskbar manifest differs from verified release' }
+          $roots = @(Get-ChildItem -LiteralPath $dst -File | Where-Object Name -like 'WebView2*')
+          foreach ($dir in 'taskbar-runtime','wallpaper-runtime','ui','ui-recovery') {
+            if (Test-Path "$dst/$dir") { $roots += @(Get-ChildItem -LiteralPath "$dst/$dir" -File -Recurse) }
+          }
+          $rows = foreach ($f in $roots) {
+            [ordered]@{path=$f.FullName.Substring($dst.Length+1).Replace('\','/');sha256=(Get-FileHash -LiteralPath $f.FullName).Hash.ToLowerInvariant();size=$f.Length}
+          }
+          $rows | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$env:RUNNER_TEMP/original-inventory.json" -Encoding utf8
+          Write-Host "Verified taskbar manifest: $((Get-FileHash "$dst/taskbar-runtime/SHA256SUMS.txt").Hash)"
+          $rows | Where-Object { $_.path -like 'taskbar-runtime/*' } | ConvertTo-Json -Depth 4
+      - name: Upload hashes only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: original-v1.1.7-inventory
+          path: ${{ runner.temp }}/original-inventory.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Russian, spanning and custom-source wallpaper UI tests
+        working-directory: native-rebuild/ui
+        shell: pwsh
+        run: |
+          node --test --test-name-pattern=Russian tests/localization.test.js tests/settings-account-bridge.test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test --test-name-pattern='custom sources|custom catalogue|spanning|screen target menu|wallpaper resolution search' tests/native-wallpaper.test.js
+      - name: Build with verified official signed taskbar payload and run targeted tests
+        working-directory: native-rebuild
+        shell: cmd
+        run: |
+          chcp 65001
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          cmake --preset windows-release "-DLUME_SIGNED_TASKBAR_SOURCE:PATH=%RUNNER_TEMP%/LumeOriginal/taskbar-runtime" || exit /b 1
+          cmake --build --preset windows-release --parallel 2 || exit /b 1
+          ctest --preset windows-release -R "lume-application-settings-(protocol|file|session|installer|service)-test|lume-wallpaper-span-test|lume-window-ids-test|lume-local-settings-file-store-test|lume-taskbar-pinned-payload-test|lume-ui-integrity-test|lume-wallpaper-(page-protocol|catalog-library|download|session-custom-source)-test" --no-tests=error
+      - name: Test full preview on exact original installation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $original = Join-Path $env:RUNNER_TEMP 'LumeOriginal'
+          $out = Join-Path $PWD 'build-artifacts/denidesk-preview-custom-sources'
+          $dst = Join-Path $env:RUNNER_TEMP 'DeniDeskAssembly'
+          & ./native-rebuild/tools/Build-DeniDeskPreview.ps1 -Output $out
+          $manifest = Get-Content -LiteralPath "$out/preview-manifest.json" -Raw | ConvertFrom-Json
+          $uiOwned = @($manifest.files | Where-Object kind -eq 'ui-owned')
+          if ($uiOwned.Count -ne 29) { throw 'Expected exactly the reviewed changed UI source files' }
+          foreach ($entry in $manifest.files) {
+            if ($entry.kind -in @('local','ui','player')) {
+              $actual = Get-FileHash -LiteralPath (Join-Path $original $entry.path)
+              if ($actual.Hash -ne $entry.sha256) { throw "Original fixture dependency mismatch: $($entry.path)" }
+            }
+          }
+          & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $dst -CheckOnly
+          if (Test-Path $dst) { throw 'CheckOnly produced an installation' }
+          & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $dst
+          foreach ($entry in $manifest.files) {
+            if ((Get-FileHash -LiteralPath (Join-Path $dst $entry.path)).Hash -ne $entry.sha256) {throw "Prepared hash mismatch: $($entry.path)"}
+            if ($entry.kind -in @('ui','ui-owned')) {
+              $backup = $entry.path -replace '^ui/','ui-recovery/'
+              if ((Get-FileHash -LiteralPath (Join-Path $dst $backup)).Hash -ne $entry.sha256) {throw 'Recovery mismatch'}
+            }
+          }
+          $rejected=$false
+          try { & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $original -CheckOnly } catch { $rejected=$true }
+          if (!$rejected) {throw 'Original overwrite accepted'}
+          $rejected=$false
+          try { & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination $dst -CheckOnly } catch { $rejected=$true }
+          if (!$rejected) {throw 'Existing destination overwrite accepted'}
+          foreach ($file in 'payload/LumeShell.exe','payload/ui/russian.js') {
+            $p = Join-Path $out $file
+            Move-Item -LiteralPath $p -Destination ($p+'.backup')
+            try {
+              Set-Content -LiteralPath $p -Value 'corrupt'
+              $rejected=$false
+              try { & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $original -Destination ($dst+'-bad') -CheckOnly } catch {$rejected=$true}
+              if (!$rejected) {throw "Tampered file accepted: $file"}
+            } finally { Remove-Item -LiteralPath $p; Move-Item -LiteralPath ($p+'.backup') -Destination $p }
+          }
+          # Corrupt only an isolated partial fixture; the real original remains untouched.
+          $badOriginal = Join-Path $env:RUNNER_TEMP 'LumeBadFixture'
+          Copy-Item -LiteralPath $original -Destination $badOriginal -Recurse
+          Add-Content -LiteralPath "$badOriginal/taskbar-runtime/SHA256SUMS.txt" -Value 'corrupt'
+          $rejected=$false
+          try { & "$out/Prepare-DeniDesk.ps1" -OriginalDirectory $badOriginal -Destination ($dst+'-bad') -CheckOnly } catch {$rejected=$true}
+          if (!$rejected) {throw 'Tampered signed taskbar manifest accepted'}
+          foreach ($entry in $manifest.files) {
+            if ($entry.kind -in @('local','ui','player') -and (Get-FileHash -LiteralPath (Join-Path $original $entry.path)).Hash -ne $entry.sha256) {throw 'Official fixture changed'}
+          }
+          if (Get-Process LumeShell -ErrorAction SilentlyContinue) {throw 'Unexpected shell launch'}
+      - name: Upload custom-source preview without third-party binaries or media
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DeniDesk-preview-custom-sources-${{ github.sha }}
+          path: build-artifacts/denidesk-preview-custom-sources/
+          retention-days: 7
+          if-no-files-found: error

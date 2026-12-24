@@ -1267,6 +1267,9 @@ int main(int argc,char** argv) {
         try {test(base/name);std::cout<<"PASS: "<<name<<'\n';}
         catch(const std::exception& error){++failures;std::cerr<<"FAIL: "<<name<<": "<<error.what()<<'\n';}
     };
+    if(argc==2&&std::string_view(argv[1])=="--custom-source-only") {
+        run("custom-source-lifecycle",CustomSourceLifecycle);fs::remove_all(base);return failures?1:0;
+    }
     if(argc==2&&std::string_view(argv[1])=="--download-admission-only") {
         run("download-admission",DownloadAdmission);fs::remove_all(base);return failures?1:0;
     }
