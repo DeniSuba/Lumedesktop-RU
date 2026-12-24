@@ -29,11 +29,11 @@ $stage=$target+'.preparing-'+[guid]::NewGuid().ToString('N')
 try {
  New-Item -ItemType Directory -Path $stage | Out-Null
  foreach ($entry in $manifest.files) {
-  if ($entry.kind -notin @('owned','local','ui','player')) {throw 'Invalid entry kind'}
+  if ($entry.kind -notin @('owned','local','ui','ui-owned','player')) {throw 'Invalid entry kind'}
   $relative=[string]$entry.path
   if ($ImagesOnly -and $entry.kind -eq 'player') {continue}
   $dest=SafePath $stage $relative
-  $inputFile=if ($entry.kind -eq 'owned') {SafePath (Join-Path $root 'payload') $relative} else {SafePath $original $relative}
+  $inputFile=if ($entry.kind -in @('owned','ui-owned')) {SafePath (Join-Path $root 'payload') $relative} else {SafePath $original $relative}
   if (!(Matches $inputFile $entry.sha256) -and $entry.kind -eq 'ui') {
    $recovery=SafePath $original ($relative -replace '^ui/','ui-recovery/')
    if (Matches $recovery $entry.sha256) {$inputFile=$recovery}
@@ -53,7 +53,7 @@ try {
    Copy-Item -LiteralPath $inputFile -Destination $dest
   }
   if (!(Matches $dest $entry.sha256)) {throw "Copied file hash mismatch: $relative"}
-  if ($entry.kind -eq 'ui') {
+  if ($entry.kind -in @('ui','ui-owned')) {
    $backup=SafePath $stage ($relative -replace '^ui/','ui-recovery/')
    New-Item -ItemType Directory -Force -Path (Split-Path $backup -Parent)|Out-Null
    Copy-Item -LiteralPath $dest -Destination $backup
