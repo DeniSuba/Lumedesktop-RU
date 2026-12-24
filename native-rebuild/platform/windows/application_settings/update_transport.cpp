@@ -1,4 +1,5 @@
 #include "platform/windows/application_settings/application_settings_ports.h"
+#include "denidesk_updater_hash.h"
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
@@ -212,12 +213,180 @@ bool CheckFile(HANDLE file, const ManifestResult& release) {
     const auto actual = hash.Finish();
     return actual.size() == 64 && actual == expected;
 }
+bool LowerHex(std::string_view value,std::size_t length) {
+    return value.size()==length&&value.find_first_not_of("0123456789abcdef")==value.npos;
+}
+bool OwnDescriptor(const ManifestResult& release) {
+    const auto& version=release.update.version;
+    const auto comparison=CompareVersions(version,DeniDeskVersion);
+    return release.update.status=="available"&&release.error.empty()&&comparison&&*comparison>0&&
+        std::count(version.begin(),version.end(),'.')==2&&
+        release.installer.url==std::string("https://github.com/")+DeniDeskReleaseRepository+
+            "/releases/download/denidesk-v"+version+"/DeniDesk-preview-"+version+".zip"&&
+        LowerHex(release.installer.sha256,64)&&LowerHex(release.installer.commit,40)&&
+        release.installer.size>=22&&release.installer.size<=128ULL*1024*1024;
+}
+struct AssetTarget { std::wstring host,path; };
+std::optional<AssetTarget> AssetUrl(const std::wstring& url,bool redirected) {
+    if(url.empty()||url.size()>8192||url.find(L'#')!=url.npos||
+        std::any_of(url.begin(),url.end(),[](wchar_t ch){return ch<=32||ch>=127||ch==L'\\';}))return {};
+    URL_COMPONENTS parts{};parts.dwStructSize=sizeof(parts);
+    parts.dwHostNameLength=parts.dwUrlPathLength=parts.dwExtraInfoLength=
+        parts.dwUserNameLength=parts.dwPasswordLength=static_cast<DWORD>(-1);
+    if(!WinHttpCrackUrl(url.c_str(),0,0,&parts)||parts.nScheme!=INTERNET_SCHEME_HTTPS||
+        parts.nPort!=INTERNET_DEFAULT_HTTPS_PORT||parts.dwUserNameLength||parts.dwPasswordLength)return {};
+    const std::wstring host(parts.lpszHostName,parts.dwHostNameLength);
+    if(redirected?(host!=L"release-assets.githubusercontent.com"&&host!=L"objects.githubusercontent.com"&&
+                  host!=L"github-releases.githubusercontent.com"):host!=L"github.com")return {};
+    std::wstring path(parts.lpszUrlPath,parts.dwUrlPathLength);
+    if(path.empty()||path.front()!=L'/')return {};
+    if(parts.dwExtraInfoLength)path.append(parts.lpszExtraInfo,parts.dwExtraInfoLength);
+    return AssetTarget{host,std::move(path)};
+}
+std::optional<std::wstring> RedirectLocation(HINTERNET request) {
+    DWORD bytes=0;
+    if(WinHttpQueryHeaders(request,WINHTTP_QUERY_LOCATION,WINHTTP_HEADER_NAME_BY_INDEX,nullptr,&bytes,WINHTTP_NO_HEADER_INDEX)||
+        GetLastError()!=ERROR_INSUFFICIENT_BUFFER||bytes<sizeof(wchar_t)||bytes>16384||bytes%sizeof(wchar_t))return {};
+    std::vector<wchar_t> value(bytes/sizeof(wchar_t)+1,L'\0');
+    if(!WinHttpQueryHeaders(request,WINHTTP_QUERY_LOCATION,WINHTTP_HEADER_NAME_BY_INDEX,value.data(),&bytes,WINHTTP_NO_HEADER_INDEX))return {};
+    return std::wstring(value.data());
+}
+bool VerifiedHelper(const std::filesystem::path& path,NativeFile& file) {
+    file.value=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+    BY_HANDLE_FILE_INFORMATION info{};
+    if(file.value==INVALID_HANDLE_VALUE||!GetFileInformationByHandle(file.value,&info)||
+        (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))||info.nFileSizeHigh||
+        info.nFileSizeLow<2||info.nFileSizeLow>16*1024*1024)return false;
+    ManifestResult expected;expected.installer.size=info.nFileSizeLow;expected.installer.sha256=DeniDeskUpdaterSha256;
+    return CheckFile(file.value,expected);
+}
 class UpdateInstaller final : public IUpdateInstaller {
-    bool verification_;
+    bool verification_,denidesk_;
     std::filesystem::path directory_, prepared_;
+    void ResetOwnCache() noexcept {
+        std::error_code ec;
+        if(!directory_.empty()){
+            std::filesystem::remove(directory_/L"installer.part",ec);
+            std::filesystem::remove(directory_/L"DeniDeskUpdate.zip",ec);
+            std::filesystem::remove(directory_/L"DeniDeskUpdater.exe",ec);
+            std::filesystem::remove(directory_,ec);
+        }
+        directory_.clear();prepared_.clear();
+    }
+    bool OwnDirectory() {
+        wchar_t temporary[32768]{};
+        const auto count=GetTempPathW(32768,temporary);
+        if(!count||count>=32768)return false;
+        std::array<unsigned char,16> random{};
+        if(BCryptGenRandom(nullptr,random.data(),static_cast<ULONG>(random.size()),BCRYPT_USE_SYSTEM_PREFERRED_RNG)<0)return false;
+        std::wstring suffix;
+        for(auto c:random){suffix+=L"0123456789abcdef"[c>>4];suffix+=L"0123456789abcdef"[c&15];}
+        const auto path=std::filesystem::path(temporary)/(L"DeniDeskUpdate-"+suffix);
+        if(!CreateDirectoryW(path.c_str(),nullptr))return false;
+        directory_=path;return true;
+    }
+    PreparedUpdate DownloadOwn(const ManifestResult& release,const Cancellation& cancel,const std::function<void(int)>& progress) {
+        if(!OwnDescriptor(release))return {{},"update-manifest"};
+        try{
+            ResetOwnCache();if(!OwnDirectory())return {{},"update-cache"};
+            const auto partial=directory_/L"installer.part";
+            NativeFile file;
+            file.value=CreateFileW(partial.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,
+                FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+            if(file.value==INVALID_HANDLE_VALUE)return {{},"update-cache"};
+            InternetHandle session(WinHttpOpen(L"DeniDeskUpdate",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,WINHTTP_FLAG_ASYNC));
+            if(!session.value||!WinHttpSetTimeouts(session.value,5000,10000,15000,15000))return {{},"update-network"};
+            auto url=std::wstring(release.installer.url.begin(),release.installer.url.end());
+            const auto deadline=Clock::now()+std::chrono::minutes(10);
+            for(unsigned redirect=0;redirect<=2;++redirect){
+                const auto target=AssetUrl(url,redirect!=0);
+                if(!target)return {{},"update-redirect"};
+                InternetHandle connection(WinHttpConnect(session.value,target->host.c_str(),INTERNET_DEFAULT_HTTPS_PORT,0));
+                if(!connection.value)return {{},"update-network"};
+                Request request(WinHttpOpenRequest(connection.value,L"GET",target->path.c_str(),nullptr,
+                    WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE));
+                DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER,disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
+                DWORD autologon=WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
+                if(!request.Attach()||!WinHttpSetOption(request.Get(),WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects))||
+                    !WinHttpSetOption(request.Get(),WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled))||
+                    !WinHttpSetOption(request.Get(),WINHTTP_OPTION_AUTOLOGON_POLICY,&autologon,sizeof(autologon)))return {{},"update-network"};
+                request.Begin();
+                if(!request.Await(WinHttpSendRequest(request.Get(),L"Accept-Encoding: identity\r\n",static_cast<DWORD>(-1),
+                    WINHTTP_NO_REQUEST_DATA,0,0,reinterpret_cast<DWORD_PTR>(&request)),
+                    WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE,cancel,deadline))return {{},request.Error(cancel,deadline)};
+                request.Begin();
+                if(!request.Await(WinHttpReceiveResponse(request.Get(),nullptr),WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE,cancel,deadline))
+                    return {{},request.Error(cancel,deadline)};
+                DWORD status=0,length=sizeof(status);
+                if(!WinHttpQueryHeaders(request.Get(),WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+                    WINHTTP_HEADER_NAME_BY_INDEX,&status,&length,WINHTTP_NO_HEADER_INDEX))return {{},"update-response"};
+                if(status==301||status==302||status==303||status==307||status==308){
+                    const auto next=RedirectLocation(request.Get());
+                    if(!next||redirect==2||!AssetUrl(*next,true))return {{},"update-redirect"};
+                    url=*next;continue;
+                }
+                if(status!=200)return {{},"update-http"};
+                DWORD declared=0;length=sizeof(declared);
+                if(WinHttpQueryHeaders(request.Get(),WINHTTP_QUERY_CONTENT_LENGTH|WINHTTP_QUERY_FLAG_NUMBER,
+                    WINHTTP_HEADER_NAME_BY_INDEX,&declared,&length,WINHTTP_NO_HEADER_INDEX)&&declared!=release.installer.size)
+                    return {{},"update-response"};
+                std::uint64_t received=0;Sha256 hash;int reported=-1;
+                for(;;){
+                    request.Begin();
+                    if(!request.Await(WinHttpReadData(request.Get(),request.buffer.data(),static_cast<DWORD>(request.buffer.size()),nullptr),
+                        WINHTTP_CALLBACK_STATUS_READ_COMPLETE,cancel,deadline))return {{},request.Error(cancel,deadline)};
+                    const auto bytes=request.Bytes();if(!bytes)break;
+                    if(bytes>request.buffer.size()||received+bytes>release.installer.size)return {{},"update-response"};
+                    DWORD written=0;
+                    if(!WriteFile(file.value,request.buffer.data(),bytes,&written,nullptr)||written!=bytes||
+                        !hash.Add(request.buffer.data(),bytes))return {{},"update-cache"};
+                    received+=bytes;const auto percent=static_cast<int>(received*100/release.installer.size);
+                    if(percent!=reported&&progress){reported=percent;progress(percent);}
+                }
+                if(cancel.cancelled)return {{},"update-cancelled"};
+                if(received!=release.installer.size||hash.Finish()!=release.installer.sha256)return {{},"update-checksum"};
+                if(!FlushFileBuffers(file.value))return {{},"update-cache"};
+                file.Close();prepared_=directory_/L"DeniDeskUpdate.zip";
+                if(!MoveFileExW(partial.c_str(),prepared_.c_str(),MOVEFILE_WRITE_THROUGH))return {{},"update-cache"};
+                return {prepared_.wstring(),{}};
+            }
+            return {{},"update-redirect"};
+        }catch(...){return {{},"update-cache"};}
+    }
+    std::string LaunchOwn(const PreparedUpdate& update,const ManifestResult& release,const std::wstring& installDirectory) {
+        try{
+            if(!OwnDescriptor(release)||!update.error.empty()||prepared_.empty()||update.path!=prepared_.wstring()||
+                installDirectory.empty()||installDirectory.find(L'"')!=installDirectory.npos||
+                !std::filesystem::path(installDirectory).is_absolute())return "update-installer";
+            NativeFile zip;zip.value=CreateFileW(prepared_.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+            BY_HANDLE_FILE_INFORMATION info{};
+            if(zip.value==INVALID_HANDLE_VALUE||!GetFileInformationByHandle(zip.value,&info)||
+                (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))||!CheckFile(zip.value,release))
+                return "update-checksum";
+            const auto installed=std::filesystem::path(installDirectory);
+            const auto source=installed/L"DeniDeskUpdater.exe",helper=directory_/L"DeniDeskUpdater.exe";
+            // The updater is current, local code whose exact bytes are pinned
+            // in this shell build. The downloaded ZIP is never launched.
+            NativeFile sourceFile,helperFile;
+            if(!VerifiedHelper(source,sourceFile)||!CopyFileW(source.c_str(),helper.c_str(),TRUE)||!VerifiedHelper(helper,helperFile))
+                return "update-checksum";
+            const auto wide=[](std::string_view text){return std::wstring(text.begin(),text.end());};
+            auto command=L"\""+helper.wstring()+L"\" --apply \""+installed.wstring()+L"\" \""+prepared_.wstring()+L"\" "+
+                wide(release.update.version)+L" "+wide(release.installer.commit)+L" "+wide(release.installer.sha256)+L" "+
+                std::to_wstring(release.installer.size)+L" "+std::to_wstring(GetCurrentProcessId());
+            STARTUPINFOW startup{};startup.cb=sizeof(startup);PROCESS_INFORMATION process{};
+            if(!CreateProcessW(helper.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,directory_.c_str(),&startup,&process))
+                return "update-installer";
+            CloseHandle(process.hThread);CloseHandle(process.hProcess);
+            directory_.clear();prepared_.clear();return {};
+        }catch(...){return "update-installer";}
+    }
 public:
-    explicit UpdateInstaller(bool verification) : verification_(verification) {}
+    explicit UpdateInstaller(bool verification,bool denidesk=false) : verification_(verification),denidesk_(denidesk) {}
     ~UpdateInstaller() {
+        if(denidesk_){ResetOwnCache();return;}
         // Delete only this instance's known cache files, never user-selected paths.
         std::error_code error;
         if (!directory_.empty()) {
@@ -229,6 +398,7 @@ public:
     PreparedUpdate Download(const ManifestResult& release, const Cancellation& cancel,
                             const std::function<void(int)>& progress) override {
         if (verification_) return {{}, "update-verification"};
+        if(denidesk_)return DownloadOwn(release,cancel,progress);
         if (release.update.status != "available" || !release.error.empty() ||
             !IsOfficialUpdateUrl(release.installer.url) || release.installer.sha256.size() != 64 ||
             release.installer.size < 2 || release.installer.size > 1073741824) return {{}, "update-manifest"};
@@ -313,6 +483,7 @@ public:
     }
     std::string Launch(const PreparedUpdate& update, const ManifestResult& release, const std::wstring& installDirectory) override {
         if (verification_) return "update-verification";
+        if(denidesk_)return LaunchOwn(update,release,installDirectory);
         if (!update.error.empty() || prepared_.empty() || update.path != prepared_.wstring() ||
             installDirectory.empty() || installDirectory.find(L'"') != std::wstring::npos ||
             !std::filesystem::path(installDirectory).is_absolute()) return "update-installer";
@@ -344,6 +515,15 @@ std::shared_ptr<application_settings::IUpdateTransport> CreateDeniDeskUpdateTran
 }
 std::shared_ptr<application_settings::IUpdateInstaller> CreateApplicationUpdateInstaller(bool verification) {
     return std::make_shared<UpdateInstaller>(verification);
+}
+std::shared_ptr<application_settings::IUpdateInstaller> CreateDeniDeskUpdateInstaller(bool verification) {
+    return std::make_shared<UpdateInstaller>(verification,true);
+}
+bool IsDeniDeskAssetRedirect(const std::wstring& url) noexcept {
+    try{return AssetUrl(url,true).has_value();}catch(...){return false;}
+}
+bool VerifyDeniDeskUpdaterFile(const std::wstring& path) noexcept {
+    try{NativeFile file;return VerifiedHelper(path,file);}catch(...){return false;}
 }
 bool VerifyApplicationUpdateFile(const std::wstring& path, const application_settings::ManifestResult& release) {
     NativeFile file;

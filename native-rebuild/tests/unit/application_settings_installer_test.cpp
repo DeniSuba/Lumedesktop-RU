@@ -6,6 +6,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <atomic>
+#include <vector>
 using namespace lume::application_settings;
 using namespace lume::shell;
 using lume::ui::ApplicationSettingsAction;
@@ -96,7 +97,30 @@ int main(int argc, char** argv) {
         Check(!windows::VerifyApplicationUpdateFile(path.wstring(), release), "same-size corruption fails verification");
         {std::ofstream file(path, std::ios::binary);file << "abcd";}
         Check(!windows::VerifyApplicationUpdateFile(path.wstring(), release), "wrong length fails verification");
-        std::filesystem::remove(path);std::filesystem::remove(root);
+        std::filesystem::remove(path);
+        for(const auto* url:{L"https://release-assets.githubusercontent.com/github-production-release-asset/x?token=fixture",
+            L"https://objects.githubusercontent.com/path",L"https://github-releases.githubusercontent.com/path"})
+            Check(windows::IsDeniDeskAssetRedirect(url),"only HTTPS GitHub asset CDN destinations are admitted");
+        for(const auto* url:{L"http://release-assets.githubusercontent.com/x",L"https://release-assets.githubusercontent.com.evil.test/x",
+            L"https://user@release-assets.githubusercontent.com/x",L"https://objects.githubusercontent.com:444/x",
+            L"https://127.0.0.1/x",L"https://github.com/x",L"https://objects.githubusercontent.com/x#fragment",
+            L"https://objects.githubusercontent.com/x y"})
+            Check(!windows::IsDeniDeskAssetRedirect(url),"off-origin, credentials, wrong port and malformed redirects fail closed");
+        std::vector<wchar_t> module(32768);
+        const auto count=GetModuleFileNameW(nullptr,module.data(),static_cast<DWORD>(module.size()));
+        Check(count>0&&count<module.size(),"locate pinned helper fixture");
+        const auto helper=std::filesystem::path(std::wstring(module.data(),count)).parent_path()/"DeniDeskUpdater.exe";
+        Check(windows::VerifyDeniDeskUpdaterFile(helper.wstring()),"actual helper EXE matches compiled SHA-256 pin");
+        const auto copy=root/"helper-copy.exe";
+        std::filesystem::copy_file(helper,copy);
+        Check(windows::VerifyDeniDeskUpdaterFile(copy.wstring()),"identical helper copy has the same pin");
+        {std::fstream out(copy,std::ios::in|std::ios::out|std::ios::binary);out.seekp(0);out.put('X');}
+        Check(!windows::VerifyDeniDeskUpdaterFile(copy.wstring()),"changed helper cannot be launched");
+        std::filesystem::remove(copy);std::filesystem::remove(root);
+        auto own=windows::CreateDeniDeskUpdateInstaller(false);Cancellation ownCancel;
+        Check(own->Download(release,ownCancel,{}).error=="update-manifest"&&
+            own->Launch({L"C:\\unknown.exe",{}},release,L"C:\\Lume")=="update-installer",
+            "production fork installer rejects upstream offer without network or execution");
         auto inert = windows::CreateApplicationUpdateInstaller(true);Cancellation cancellation;
         Check(inert->Download(release, cancellation, {}).error == "update-verification" &&
               inert->Launch({L"C:\\unknown.exe",{}}, release,L"C:\\Lume") == "update-verification", "verification adapter never downloads or runs software");

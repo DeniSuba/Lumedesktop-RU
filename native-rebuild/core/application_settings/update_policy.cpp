@@ -110,7 +110,7 @@ ManifestResult EvaluateDeniDeskRelease(std::string_view body, std::string_view c
         if (digest.substr(0, digestPrefix.size()) != digestPrefix || !hex(digest.substr(digestPrefix.size()), 64) ||
             !selected->at("size").is_number_integer() || selected->at("size") < 22 || selected->at("size") > 134217728)
             return {{"error", version, 0}, "update-manifest"};
-        return {{"available", version, 0}, {}, {url, digest.substr(digestPrefix.size()), selected->at("size").get<std::uint64_t>()}};
+        return {{"available", version, 0}, {}, {url, digest.substr(digestPrefix.size()), selected->at("size").get<std::uint64_t>(), json.at("target_commitish").get<std::string>()}};
     } catch (...) { return {{"error", {}, 0}, "update-manifest"}; }
 }
 

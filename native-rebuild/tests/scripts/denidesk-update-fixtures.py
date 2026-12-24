@@ -14,7 +14,7 @@ owned = (
     "LumeGlass.NOTICE", "LumeMinimizeHost32.exe", "LumeMinimizeHost64.exe",
     "LumeMinimizeHook32.dll", "LumeMinimizeHook64.dll", "LumeMinimize.NOTICE.md",
     "LumeMinimize.SOURCES.md", "wallpaper-runtime/lume-mpv-stream.dll", "LICENSE",
-    "THIRD-PARTY.md", "README.DeniDesk.md", "DeniDeskUpdater.exe",
+    "THIRD-PARTY.md", "README.DeniDesk.md", "DeniDeskUpdater.exe", "miniz-LICENSE.txt", "miniz-SOURCES.md",
 )
 local = ("WebView2Loader.dll", "WebView2-LICENSE.txt", "WebView2-NOTICE.txt",
          "taskbar-runtime/SHA256SUMS.txt")

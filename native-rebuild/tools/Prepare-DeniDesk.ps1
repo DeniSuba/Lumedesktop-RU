@@ -12,8 +12,9 @@ if ($original.Equals($target,[StringComparison]::OrdinalIgnoreCase) -or
     $target.StartsWith($original+'\',[StringComparison]::OrdinalIgnoreCase) -or
     $original.StartsWith($target+'\',[StringComparison]::OrdinalIgnoreCase)) {throw 'Use a separate DeniDesk directory, not the existing Lume installation.'}
 if (Test-Path -LiteralPath $target) {throw 'Destination already exists. Choose a new empty directory; nothing was replaced.'}
-$manifest=Get-Content -LiteralPath (Join-Path $root 'preview-manifest.json') -Raw | ConvertFrom-Json
-if ($manifest.version -ne 1 -or $manifest.commit -notmatch '^[0-9a-f]{40}$') {throw 'Invalid preview manifest'}
+$manifestPath=Join-Path $root 'preview-manifest.json'
+$manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+if ($manifest.version -ne 1 -or $manifest.productVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or $manifest.commit -notmatch '^[0-9a-f]{40}$') {throw 'Invalid preview manifest'}
 function SafePath([string]$base,[string]$relative) {
  if ($relative -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.@+ /-]*$' -or
      ($relative.Split('/') | Where-Object {$_ -eq '.' -or $_ -eq '..' -or $_ -eq '' -or $_.EndsWith('.') -or $_.EndsWith(' ')})) {throw "Unsafe path: $relative"}
@@ -60,6 +61,9 @@ try {
    if (!(Matches $backup $entry.sha256)) {throw "Recovery copy mismatch: $relative"}
   }
  }
+ $marker=Join-Path $stage 'denidesk-install.json'
+ Copy-Item -LiteralPath $manifestPath -Destination $marker
+ if ((Get-FileHash -LiteralPath $marker).Hash -ne (Get-FileHash -LiteralPath $manifestPath).Hash) {throw 'Installation marker hash mismatch'}
  if ($CheckOnly) {Write-Host 'CHECK OK: all requested files and recovery hashes match; nothing installed.'}
  else {
   [IO.Directory]::Move($stage,$target)

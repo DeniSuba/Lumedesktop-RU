@@ -32,8 +32,8 @@ jobs:
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
           if errorlevel 1 exit /b 1
           cmake --preset windows-release || exit /b 1
-          cmake --build --preset windows-release --target lume-application-settings-update-test lume-application-settings-session-test --parallel 2 || exit /b 1
-          ctest --preset windows-release -R "^lume-application-settings-(update|session)-test$" --no-tests=error
+          cmake --build --preset windows-release --target lume-application-settings-update-test lume-application-settings-session-test lume-application-settings-installer-test --parallel 2 || exit /b 1
+          ctest --preset windows-release -R "^lume-application-settings-(update|session|installer)-test$" --no-tests=error
   windows-stage:
     runs-on: windows-2022
     timeout-minutes: 30
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Test ZIP validation, atomic replacement and rollback in synthetic directories
+      - name: Test actual native helper, ZIP validation, atomic replacement and rollback
         working-directory: native-rebuild
         shell: cmd
         run: |
@@ -49,6 +49,6 @@ jobs:
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
           if errorlevel 1 exit /b 1
           cmake --preset windows-release || exit /b 1
-          cmake --build --preset windows-release --target denidesk-update-stage-test --parallel 2 || exit /b 1
+          cmake --build --preset windows-release --target denidesk-update-stage-test DeniDeskUpdater --parallel 2 || exit /b 1
           python tests/scripts/denidesk-update-fixtures.py "%RUNNER_TEMP%/denidesk-stage-fixtures" || exit /b 1
           "%CD%/../build-artifacts/native-rebuild/release/denidesk-update-stage-test.exe" "%RUNNER_TEMP%/denidesk-stage-fixtures" || exit /b 1

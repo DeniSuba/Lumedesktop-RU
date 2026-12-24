@@ -131,6 +131,7 @@ struct ManifestResult {
     struct Installer {
         std::string url, sha256;
         std::uint64_t size = 0;
+        std::string commit{}; // exact source SHA for the DeniDesk package
     } installer{};
 };
 struct PreparedUpdate { std::wstring path; std::string error; };

@@ -19,6 +19,9 @@ std::shared_ptr<application_settings::IStartupRegistration> CreateApplicationSta
 std::shared_ptr<application_settings::IUpdateTransport> CreateApplicationUpdateTransport(bool verification);
 std::shared_ptr<application_settings::IUpdateTransport> CreateDeniDeskUpdateTransport(bool verification);
 std::shared_ptr<application_settings::IUpdateInstaller> CreateApplicationUpdateInstaller(bool verification);
+std::shared_ptr<application_settings::IUpdateInstaller> CreateDeniDeskUpdateInstaller(bool verification);
+bool IsDeniDeskAssetRedirect(const std::wstring& url) noexcept;
+bool VerifyDeniDeskUpdaterFile(const std::wstring& path) noexcept;
 bool VerifyApplicationUpdateFile(const std::wstring& path, const application_settings::ManifestResult& release);
 std::wstring ApplicationSettingsExecutablePath();
 }

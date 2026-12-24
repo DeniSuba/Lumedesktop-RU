@@ -164,7 +164,7 @@ struct ApplicationSettingsSession::Impl {
         updates = options.testPorts.updates ? std::move(options.testPorts.updates)
             : denideskChannel ? windows::CreateDeniDeskUpdateTransport(false) : std::make_shared<DeniDeskManualUpdates>();
         installer = options.testPorts.installer ? std::move(options.testPorts.installer)
-            : std::make_shared<DeniDeskManualUpdates>();
+            : denideskChannel ? windows::CreateDeniDeskUpdateInstaller(false) : std::make_shared<DeniDeskManualUpdates>();
         auto executable = options.testPorts.executablePath.empty() ? windows::ApplicationSettingsExecutablePath()
             : std::move(options.testPorts.executablePath);
         installDirectory = std::filesystem::path(executable).parent_path().wstring();

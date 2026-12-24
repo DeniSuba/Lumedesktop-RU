@@ -119,3 +119,20 @@ if(BUILD_TESTING)
   target_compile_definitions(denidesk-update-stage-test PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   lume_enable_native_warnings(denidesk-update-stage-test)
 endif()
+
+add_executable(DeniDeskUpdater WIN32 apps/denidesk-updater/main.cpp)
+target_link_libraries(DeniDeskUpdater PRIVATE denidesk-update-stage shell32 user32)
+target_compile_definitions(DeniDeskUpdater PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+if(MINGW)
+  target_link_options(DeniDeskUpdater PRIVATE -static -municode)
+endif()
+lume_enable_native_warnings(DeniDeskUpdater)
+set(denidesk_updater_hash_header "${CMAKE_BINARY_DIR}/generated/denidesk_updater_hash.h")
+add_custom_command(OUTPUT "${denidesk_updater_hash_header}"
+  COMMAND ${CMAKE_COMMAND} "-DUPDATER=$<TARGET_FILE:DeniDeskUpdater>" "-DOUTPUT=${denidesk_updater_hash_header}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/HashDeniDeskUpdater.cmake"
+  DEPENDS DeniDeskUpdater "${CMAKE_CURRENT_SOURCE_DIR}/cmake/HashDeniDeskUpdater.cmake"
+  VERBATIM)
+add_custom_target(denidesk-updater-hash DEPENDS "${denidesk_updater_hash_header}")
+add_dependencies(lume-application-settings-session denidesk-updater-hash)
+target_include_directories(lume-application-settings-session PRIVATE "${CMAKE_BINARY_DIR}/generated")

@@ -59,7 +59,8 @@ int main() {
         std::string(64,'b')+R"(","size":12345}]})";
     const auto ownRelease=EvaluateDeniDeskRelease(own);
     Check(ownRelease.update.status=="available" && ownRelease.update.version=="0.1.1" &&
-        ownRelease.installer.sha256==std::string(64,'b') && ownRelease.installer.size==12345,
+        ownRelease.installer.sha256==std::string(64,'b') && ownRelease.installer.size==12345 &&
+        ownRelease.installer.commit==std::string(40,'a'),
         "only immutable pinned repository DeniDesk package becomes available");
     Check(EvaluateDeniDeskRelease(own,"0.1.1").update.status=="current" &&
         EvaluateDeniDeskRelease(own,"0.2.0").update.status=="current","never offer a downgrade");

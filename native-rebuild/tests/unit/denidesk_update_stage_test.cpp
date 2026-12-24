@@ -55,6 +55,12 @@ int main(int argc,char** argv) {
                 "unlisted user content blocks replacement and is preserved");
         }
         {
+            const auto installed=prepare("cancel");const auto p=package("valid",installed);
+            const auto staged=Stage(p);Check(staged.error.empty(),"valid stage before cancel");
+            Discard(p,staged);Check(!fs::exists(staged.directory)&&Read(installed/"LumeShell.exe")==oldShell,
+                "cancel removes verified staging only and preserves current installation");
+        }
+        {
             const auto installed=prepare("wrong-stage");const auto p=package("valid",installed);
             const auto staged=Stage(p);Check(staged.error.empty(),"valid stage before tamper");
             auto marker=Read(staged.directory/"denidesk-install.json");marker+=' ';

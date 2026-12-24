@@ -23,6 +23,7 @@ struct CommitResult {
     std::string error;
 };
 CommitResult Commit(const UpdatePackage&, const StagedUpdate&) noexcept;
+void Discard(const UpdatePackage&, const StagedUpdate&) noexcept;
 // Used after a failed launch. Retains the failed new directory as well.
 bool RestoreBackup(const std::filesystem::path& installed, const std::filesystem::path& backup) noexcept;
 }

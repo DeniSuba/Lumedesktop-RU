@@ -214,7 +214,7 @@ const std::set<std::string>& RequiredOwned(){
         "LumeShell.exe","LumeLauncher.exe","LumeIconHost.exe","LumeGlass.dll","LumeGlass.NOTICE",
         "LumeMinimizeHost32.exe","LumeMinimizeHost64.exe","LumeMinimizeHook32.dll","LumeMinimizeHook64.dll",
         "LumeMinimize.NOTICE.md","LumeMinimize.SOURCES.md","wallpaper-runtime/lume-mpv-stream.dll","LICENSE",
-        "THIRD-PARTY.md","README.DeniDesk.md","DeniDeskUpdater.exe"};
+        "THIRD-PARTY.md","README.DeniDesk.md","DeniDeskUpdater.exe","miniz-LICENSE.txt","miniz-SOURCES.md"};
     return files;
 }
 bool Owned(std::string_view kind){return kind=="owned"||kind=="ui-owned";}
@@ -230,7 +230,7 @@ Manifest ParseManifest(std::string bytes,std::string_view version,std::string_vi
         return true;
     });
     Require(doc.is_object()&&doc.size()==4&&doc.at("version").is_number_integer()&&doc.at("version")==1&&
-        doc.at("productVersion")==version,"update-manifest");
+        doc.at("productVersion").is_string()&&std::string_view(doc.at("productVersion").get_ref<const std::string&>())==version,"update-manifest");
     Manifest result{std::move(bytes),doc.at("productVersion").get<std::string>(),doc.at("commit").get<std::string>(),{}};
     Require(Hex(result.commit,40)&&(commit.empty()||result.commit==commit),"update-manifest");
     const auto& files=doc.at("files");
@@ -380,6 +380,15 @@ CommitResult Commit(const UpdatePackage& p,const StagedUpdate& staged) noexcept 
         if(MoveFileExW(backupNative.c_str(),liveNative.c_str(),MOVEFILE_WRITE_THROUGH))return {{},"update-cache"};
         return {backup,"update-rollback"};
     }catch(const std::exception& e){return {{},e.what()};}catch(...){return {{},"update-cache"};}
+}
+void Discard(const UpdatePackage& p,const StagedUpdate& staged) noexcept {
+    try{
+        if(!staged.error.empty()||!IsSibling(p.installed,staged.directory,L".denidesk-stage-"))return;
+        const auto manifest=New(p,staged.directory);
+        Require(Digest(manifest.bytes)==staged.manifestSha256,"update-checksum");
+        VerifyTree(staged.directory,manifest);
+        ClearStage(staged.directory);
+    }catch(...){}
 }
 bool RestoreBackup(const fs::path& installed,const fs::path& backup) noexcept {
     try{
