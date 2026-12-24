@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Test actual native helper, ZIP validation, atomic replacement and rollback
+      - name: Test actual native helper, ZIP validation and locked-directory rollback
         working-directory: native-rebuild
         shell: cmd
         run: |
