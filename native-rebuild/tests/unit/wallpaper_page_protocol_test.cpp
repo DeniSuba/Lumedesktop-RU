@@ -10,6 +10,18 @@ void Expect(bool value,const char* why) {
 }
 }
 int main() {
+    const auto source=ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"sourceAdd","name":"Мои обои","url":"https://wallpapers.example.org/catalog.json"})");
+    Expect(source&&source->action==WallpaperAction::SourceAdd&&source->sourceName==u8"Мои обои", "explicit Unicode source title and validated manifest URL");
+    const auto selection=ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"sourceImport","id":"source-1","itemId":"fixture"})");
+    Expect(selection&&selection->action==WallpaperAction::SourceImport&&selection->id=="source-1"&&selection->itemId=="fixture", "custom import selects only stored source and catalog IDs");
+    Expect(ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"importFolder"})").has_value(),"folder import invokes a native picker");
+    for(const auto* input:{
+        LR"({"version":1,"scope":"wallpaper","action":"sourceAdd","name":"Example","url":"http://wallpapers.example.org/catalog.json"})",
+        LR"({"version":1,"scope":"wallpaper","action":"sourceAdd","name":"Example","url":"https://wallpapers.example.org/catalog.json?token=secret"})",
+        LR"({"version":1,"scope":"wallpaper","action":"sourceImport","id":"source-1","itemId":"fixture","url":"https://other.example.org/x.png"})",
+        LR"({"version":1,"scope":"wallpaper","action":"sourceEnable","id":"source-1","value":"true"})",
+        LR"({"version":1,"scope":"wallpaper","action":"importFolder","path":"C:/private"})"})
+        Expect(!ParseWallpaperPageJson(input),"custom commands reject unsafe URLs and excess authority");
     const auto videos=ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"refreshVideos"})");
     Expect(videos&&videos->action==WallpaperAction::RefreshVideos,"video catalog refresh is explicit and carries no source URL");
     const auto apply=ParseWallpaperPageJson(LR"({"version":1,"scope":"wallpaper","action":"apply","id":"local-12_a","display":"18446744073709551615"})");
