@@ -52,6 +52,7 @@ public:
         };
         const auto foreign = EnabledStartupEntry(L"\"C:\\Other\\Other.exe\"");
         seed(L"OtherProgram", foreign);
+        seed(L"Lume", foreign);
         // The logon task is faked: tests must never add a real scheduled task.
         int ensured = 0, removed = 0; bool userDisabled = false; std::wstring taskExecutable, taskArguments;
         StartupTaskHooks hooks{[&](const std::wstring& path, const std::wstring& arguments) {
@@ -74,7 +75,7 @@ public:
         Require(removed >= 1, "关闭开机启动时移除登录计划任务");
         const auto legacy = EnabledStartupEntry(L"\"" + executable.substr(0, executable.find_last_of(L"\\/") + 1) +
                                                  L"lume.exe\" -tray-only");
-        seed(L"Lume", legacy);
+        seed(L"DeniDesk", legacy);
         Require(port->Write(enabled) && port->Read(actual) && SameStartupEntry(actual, enabled),
                 "同目录旧入口可迁移为原生命令");
         Require(port->Write(legacy) && port->Read(actual) && SameStartupEntry(actual, legacy),
@@ -82,7 +83,7 @@ public:
         Require(port->Write({}) && port->Read(actual) && !actual.exists, "明确关闭删除同目录旧入口");
         for (const auto& unknown : {foreign, StartupEntry{true, REG_BINARY, {0, 1, 2, 255}},
                                    EnabledStartupEntry(L"\"C:\\Other\\lume.exe\" -tray-only")}) {
-            seed(L"Lume", unknown);
+            seed(L"DeniDesk", unknown);
             Require(!port->Write(enabled) && port->Read(actual) && SameStartupEntry(actual, unknown),
                     "生产适配器不能覆盖同名无关程序");
             Require(!port->Write({}) && port->Read(actual) && SameStartupEntry(actual, unknown),
@@ -97,6 +98,8 @@ public:
         std::vector<std::uint8_t> other(size);
         Require(RegQueryValueExW(run.value, L"OtherProgram", nullptr, &type, other.data(), &size) == ERROR_SUCCESS &&
                 type == foreign.type && other == foreign.bytes, "其他名称的启动项逐字节保持不变");
+        size=static_cast<DWORD>(foreign.bytes.size()); type=0;
+        Require(RegQueryValueExW(run.value,L"Lume",nullptr,&type,other.data(),&size)==ERROR_SUCCESS && type==foreign.type && other==foreign.bytes,"DeniDesk never changes original Lume startup");
     }
 private:
     RegistryKey user_, isolated_;
