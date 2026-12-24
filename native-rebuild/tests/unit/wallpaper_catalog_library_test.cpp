@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 
 namespace {
@@ -30,6 +31,35 @@ Json Item() {
         {"width", 1920}, {"height", 1080},
         {"thumbnailUrl", "https://static.lumedesktop.com/lume/forest.jpg"},
         {"downloadUrl", "https://static.lumedesktop.com/lume/forest.mp4"}};
+}
+struct SourceFiles final : lume::settings::IFileStore {
+    std::map<std::string,std::string> files; bool fail = false;
+    bool Read(const std::string& path, std::string& out) const override {
+        const auto it=files.find(path); if(it==files.end())return false; out=it->second;return true;
+    }
+    bool Exists(const std::string& path) const override { return files.count(path)!=0; }
+    bool Write(const std::string& path,const std::string& value) override { if(fail)return false;files[path]=value;return true; }
+    bool Rename(const std::string& from,const std::string& to) override { if(fail||!Exists(from))return false;files[to]=files[from];files.erase(from);return true; }
+    bool Remove(const std::string& path) override { files.erase(path);return true; }
+};
+void CustomSourcePersistence() {
+    SourceFiles files; CustomSourceStore store(files);
+    const std::string path="custom-sources.json";
+    std::vector<CustomSource> restored;
+    Expect(store.Load(path,restored)&&restored.empty(),"fresh source list is empty");
+    const std::vector<CustomSource> sources{{"source-1",u8"Мои обои","https://wallpapers.example.org/catalog.json",true},
+        {"source-2","Archived","https://another.example.org/catalog.json",false}};
+    Expect(store.Save(path,sources)&&store.Load(path,restored)&&restored.size()==2&&restored[0].name==sources[0].name&&
+        !restored[1].enabled,"persist separate source names, URLs and enablement");
+    const auto previous=files.files[path];
+    auto duplicate=sources;duplicate.push_back({"source-3","Alias","https://WALLPAPERS.example.org/catalog.json",true});
+    Expect(!store.Save(path,duplicate)&&files.files[path]==previous,"canonical source URL cannot be added twice");
+    files.fail=true;Expect(!store.Save(path,{sources[0]})&&files.files[path]==previous,"failed write leaves settings intact");
+    files.fail=false;files.files[path]=R"({"version":2,"sources":[]})";const auto unknown=files.files[path];
+    Expect(!store.Load(path,restored)&&restored.size()==2&&!store.Save(path,sources)&&files.files[path]==unknown,
+        "unknown source schema retains data and previous snapshot");
+    files.files[path]=R"({"version":1,"version":1,"sources":[]})";
+    Expect(!store.Load(path,restored),"reject duplicate keys in source settings");
 }
 void CustomCatalogValidation() {
     const std::string manifest = "https://wallpapers.example.org/catalog.json";
@@ -602,6 +632,7 @@ void HiddenOfficialDownloadsRemainAvailable(const std::filesystem::path& base) {
 int main() {
     CatalogValidation();
     CustomCatalogValidation();
+    CustomSourcePersistence();
     CatalogPresentationValidation();
     OfficialCatalogPolicyPreservesMedia();
     const auto fixtureRoot = std::filesystem::absolute(std::filesystem::current_path() / "build-artifacts" / "fixtures");
