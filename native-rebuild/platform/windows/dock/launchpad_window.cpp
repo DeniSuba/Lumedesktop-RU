@@ -1,5 +1,6 @@
 #include "platform/windows/material/acrylic_background.h"
 #include "platform/windows/dock/launchpad_window.h"
+#include "platform/windows/ui_language.h"
 #include "platform/windows/dock/dock_popup_bounds.h"
 #include "platform/windows/widget_ui/window_layer_policy.h"
 #include "platform/windows/lume_window_ids.h"
@@ -801,7 +802,7 @@ struct LaunchpadWindow::Impl {
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.lpszClassName = compact ? lume::window_ids::CollectionPopupClass : ClassName;
         if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
-        window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW, wc.lpszClassName, compact ? L"Lume 收纳" : L"Lume 启动台", WS_POPUP,
+        window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW, wc.lpszClassName, compact ? ui_language::Text(L"Lume 收纳",L"Lume — папка") : ui_language::Text(L"Lume 启动台",L"Lume — меню приложений"), WS_POPUP,
                                  0, 0, 1, 1, nullptr, nullptr, instance, this);
         if (!window) return false;
         window_layer::Register(window,window_layer::Kind::Popup);
@@ -948,7 +949,7 @@ struct LaunchpadWindow::Impl {
             searchDpi = dpi;
             const auto replacement = CreateFontW(-MulDiv(static_cast<int>(LabelSize), static_cast<int>(dpi), 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                                                  DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                                                 DEFAULT_PITCH, ui_font::Family(L"搜索"));
+                                                 DEFAULT_PITCH, ui_font::Family(ui_language::Text(L"搜索",L"Поиск")));
             if (replacement) {
                 SendMessageW(search, WM_SETFONT, reinterpret_cast<WPARAM>(replacement), FALSE);
                 if (font) DeleteObject(font);
@@ -1473,13 +1474,13 @@ struct LaunchpadWindow::Impl {
                 if (searchFrame && typed.empty() && !renaming) canvas->ImageFrame(searchFrame, text, alpha);
                 else if (renaming && !query.empty()) canvas->Text(OrganizerWide(query), text, 14 * s, 0xffffff, .95f);
                 else if (!typed.empty()) canvas->Text(typed, text, 14 * s, 0xffffff, .95f);
-                else canvas->Text(collectionView ? L"搜索当前收纳" : L"搜索桌面项目", text, 14 * s, 0xffffff, .55f * alpha);
+                else canvas->Text(collectionView ? ui_language::Text(L"搜索当前收纳",L"Поиск в папке") : ui_language::Text(L"搜索桌面项目",L"Поиск приложений"), text, 14 * s, 0xffffff, .55f * alpha);
             }
         }
         // Items; the dragged one floats above the rest.
         const auto items = PageEntries();
         if (items.empty())
-            canvas->Text(!query.empty() ? L"没有找到匹配的项目" : collectionView ? L"这个收纳还是空的" : L"桌面上没有项目",
+            canvas->Text(!query.empty() ? ui_language::Text(L"没有找到匹配的项目",L"Ничего не найдено") : collectionView ? ui_language::Text(L"这个收纳还是空的",L"Папка пуста") : ui_language::Text(L"桌面上没有项目",L"Нет элементов рабочего стола"),
                          R(layout.grid), 15 * s, 0xffffff, .6f, false, WidgetTextAlign::Center);
         int floating = -1;
         for (std::size_t i = 0; i < items.size(); ++i) {
@@ -2025,7 +2026,7 @@ struct LaunchpadWindow::Impl {
             searchDpi = dpi;
             const auto replacement = CreateFontW(-MulDiv(compact || (renaming && collectionView) ? 17 : 14, static_cast<int>(dpi), 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                                                  DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                                                 DEFAULT_PITCH, ui_font::Family(L"搜索"));
+                                                 DEFAULT_PITCH, ui_font::Family(ui_language::Text(L"搜索",L"Поиск")));
             if (replacement) {
                 SendMessageW(search, WM_SETFONT, reinterpret_cast<WPARAM>(replacement), FALSE);
                 if (font) DeleteObject(font);
@@ -2084,7 +2085,7 @@ struct LaunchpadWindow::Impl {
                 const BYTE channel = pass ? 255 : 140;
                 direct_write::Style style;
                 style.size = 14.f * static_cast<float>(dpi) / 96.f;
-                direct_write::Draw(dib.dc, collectionView ? L"搜索当前收纳" : L"搜索桌面项目", text, RGB(channel, channel, channel), style);
+                direct_write::Draw(dib.dc, collectionView ? ui_language::Text(L"搜索当前收纳",L"Поиск в папке") : ui_language::Text(L"搜索桌面项目",L"Поиск приложений"), text, RGB(channel, channel, channel), style);
             }
             GUITHREADINFO caret{};
             caret.cbSize = sizeof(caret);

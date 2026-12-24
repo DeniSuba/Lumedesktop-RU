@@ -180,13 +180,26 @@ export function wallpaperHomePreloadTargets(state){
   }).filter(target=>target.url);
 }
 
+// Treat an explicit width × height as dimensions, not a title substring.
+export function wallpaperResolutionQuery(query) {
+  const match=String(query??"").trim().match(/^(\d{2,5})\s*[xх×]\s*(\d{2,5})$/iu);
+  return match && +match[1]>0 && +match[2]>0 ? [+match[1],+match[2]] : null;
+}
+export function wallpaperMatchesResolution(item,dimensions) {
+  return item.width===dimensions[0] && item.height===dimensions[1];
+}
+export function wallpaperSpanResolution(state) {
+  const span=state.wallpaper.displays.find(d=>d.name==="LUME_SPANNING_DESKTOP" && d.id==="18446744073709551614");
+  return span?.width>0 && span?.height>0 ? `${span.width}×${span.height}` : "";
+}
 export function wallpaperCollection(state) {
   const source=state.view === "wallpaperOfficial" ? "official" : "local";
   const filter=state.wallpaperBrowse[source];
   const all=source === "official" ? state.wallpaper.catalog : state.wallpaper.library;
   const query=filter.query.trim().toLocaleLowerCase();
+  const dimensions=wallpaperResolutionQuery(query);
   const filtered=all.filter(item=>(filter.kind === "all" || item.kind === filter.kind) &&
-    item.title.toLocaleLowerCase().includes(query));
+    (dimensions ? wallpaperMatchesResolution(item,dimensions) : item.title.toLocaleLowerCase().includes(query)));
   const pages=Math.max(1,Math.ceil(filtered.length/wallpaperPageSize));
   const page=Math.min(filter.page,pages);
   return {source,...filter,page,pages,total:filtered.length,

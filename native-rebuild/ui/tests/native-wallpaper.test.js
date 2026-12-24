@@ -648,6 +648,28 @@ test("wallpaper query, kind and page changes preserve separate local and officia
   assert.equal(state.wallpaperBrowse.local.page,1);
 });
 
+test("wallpaper resolution search uses real dimensions and the combined desktop size", () => {
+  const fixtures=[item({id:"panorama",title:"Wide scene",width:3840,height:1080}),
+    item({id:"portrait",title:"3840x1080 in name",width:1080,height:3840}),
+    item({id:"unknown",title:"3840x1080 in name too",width:0,height:0})];
+  const state=ready({catalog:fixtures,displays:[display(),display({id:"2",primary:false}),
+    display({id:"18446744073709551614",name:"LUME_SPANNING_DESKTOP",primary:false,width:3840,height:1080})]});
+  const official=reduce(state,{type:"navigate",view:"wallpaperOfficial"});
+  for(const query of ["3840x1080","3840×1080","3840 Х 1080"]){
+    const filtered=reduce(official,{type:"wallpaper-filter",query});
+    assert.deepEqual(model.wallpaperCollection(filtered).items.map(x=>x.id),["panorama"]);
+    const html=search({...state,query});
+    assert.match(html,/data-wallpaper-id="panorama"/);
+    assert.doesNotMatch(html,/data-wallpaper-id="portrait"|data-wallpaper-id="unknown"/);
+  }
+  assert.equal(model.wallpaperSpanResolution(official),"3840×1080");
+  assert.match(library(official),/data-action="wallpaper-span-resolution" data-resolution="3840×1080"/);
+  const localState=reduce(ready({library:[local({id:"local-wide",width:3840,height:1080}),
+    local({id:"local-square",width:1080,height:1080})]}),{type:"navigate",view:"wallpaperLocal"});
+  assert.deepEqual(model.wallpaperCollection(reduce(localState,{type:"wallpaper-filter",query:"3840×1080"})).items.map(x=>x.id),["local-wide"]);
+  assert.equal(model.wallpaperSpanResolution(localState),"");
+});
+
 test("real catalog filtering and pagination use source records instead of bundled previews", () => {
   assert.equal(typeof model.wallpaperCollection,"function");
   let state=ready({catalog:Array.from({length:78},(_,n)=>item({id:`entry-${n}`,title:`Video ${n}`}))});

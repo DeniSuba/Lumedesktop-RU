@@ -21,7 +21,7 @@ jobs:
       - name: Spanning wallpaper UI tests
         working-directory: native-rebuild/ui
         shell: pwsh
-        run: node --test --test-name-pattern='spanning|screen target menu' tests/native-wallpaper.test.js
+        run: node --test --test-name-pattern='spanning|screen target menu|wallpaper resolution search' tests/native-wallpaper.test.js
       - name: Build Windows release and test localization settings
         working-directory: native-rebuild
         shell: cmd

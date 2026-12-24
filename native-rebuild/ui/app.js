@@ -760,6 +760,10 @@ content.addEventListener("click", (event) => {
   } else if (componentCommands.action(button.dataset.action)) return;
   else if (button.dataset.action === "music-toggle" || button.dataset.musicAction === "desktop-enabled")
     musicDesktopController.setEnabled(!musicDesktopState.enabled);
+  else if (button.dataset.action === "wallpaper-span-resolution") {
+    if (["wallpaperLocal","wallpaperOfficial"].includes(state.view))
+      dispatch({type:"wallpaper-filter",query:button.dataset.resolution});
+  }
   else if (button.dataset.action === "clear") {
     const input = button.closest("form").querySelector("input");
     input.value = "";

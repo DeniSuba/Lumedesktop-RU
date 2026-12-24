@@ -4,7 +4,8 @@ import { t } from "./localization.js";
 import { wallpaperCollection, selectedWallpaper,
   wallpaperPages, wallpaperPageSize, wallpaperBytes, wallpaperDownloadActive, wallpaperNotice, wallpaperError, wallpaperEngagementError,
   wallpaperAssetFallbackUrl, wallpaperAssetPreferredUrl, wallpaperHomeItems,
-  wallpaperHeroImageUrl, wallpaperThumbnailUrl, selectedWallpaperEngagement, canLikeWallpaper } from "./wallpapers.js";
+  wallpaperHeroImageUrl, wallpaperThumbnailUrl, selectedWallpaperEngagement, canLikeWallpaper,
+  wallpaperResolutionQuery, wallpaperMatchesResolution, wallpaperSpanResolution } from "./wallpapers.js";
 import { searchCatalog, taskbarDisplayedPreferences, organizerDisplayedEnabled } from "./state.js";
 import { organizerStatus } from "./organizer.js";
 // The first home paint must not wait for the native catalog snapshot. The last
@@ -49,10 +50,10 @@ export function toolbar(active, query = "", kind = "video") {
   const kindValue=kindOptions.some(([value])=>value===kind) ? kind : kindOptions[0][0];
   const filter=wallpaperView ? wallpaperSelect("wallpaper-kind",kindValue,kindOptions,t("壁纸类型","Wallpaper type")) : "";
   const labels=[t("首页","Home"),t("我的壁纸","My wallpapers"),t("官方壁纸","Official wallpapers"),t("桌面美化","Desktop styles")];
-  return `<div class="ModuleToolbar"><div class="toolbar-side left">${filter}</div><nav class="HomeModuleTabs" aria-label="${t("模块导航","Module navigation")}"><span class="HomeModuleHighlight" style="transform:translateX(${views.indexOf(active) * 100}%)"></span>${views.map((view, i) => `<button class="module-tab${view === active ? " active" : ""}" data-view="${view}" ${view === active ? 'aria-current="page"' : ""}>${labels[i]}</button>`).join("")}</nav><div class="toolbar-side right">${searchBox(query)}</div></div>`;
+  return `<div class="ModuleToolbar"><div class="toolbar-side left">${filter}</div><nav class="HomeModuleTabs" aria-label="${t("模块导航","Module navigation")}"><span class="HomeModuleHighlight" style="transform:translateX(${views.indexOf(active) * 100}%)"></span>${views.map((view, i) => `<button class="module-tab${view === active ? " active" : ""}" data-view="${view}" ${view === active ? 'aria-current="page"' : ""}>${labels[i]}</button>`).join("")}</nav><div class="toolbar-side right">${searchBox(query,wallpaperView)}</div></div>`;
 }
-export function searchBox(query = "") {
-  const label=t("搜索壁纸、桌面美化、模块","Search wallpapers, desktop styles, and mods");
+export function searchBox(query = "", dimensions = false) {
+  const label=dimensions?t("搜索名称或分辨率（3840×1080）","Search by name or resolution (3840×1080)","Поиск по названию или разрешению (3840×1080)"):t("搜索壁纸、桌面美化、模块","Search wallpapers, desktop styles, and mods");
   return `<form class="ModuleSearch" role="search"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" fill="none" stroke="currentColor" stroke-width="2.8"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="2.8"/></svg><input class="SearchInput" name="q" autocomplete="off" spellcheck="false" placeholder="${label}" aria-label="${label}" value="${h(query)}"><button type="button" class="SearchClear" data-action="clear" aria-label="${t("清除搜索","Clear search")}" ${query ? "" : "hidden"}>×</button></form>`;
 }
 export function home(state) {
@@ -252,7 +253,9 @@ function wallpaperLibraryFooter(state,collection) {
   const catalogNotice=collection.source==="official" ? wallpaperError(state.wallpaper.catalogError) : "";
   const feedback=notice || catalogNotice || (catalogError ? wallpaperError(state.wallpaper.catalogError) : "");
   const pagination=collection.total ? wallpaperPagination(collection.page,collection.pages,collection.total) : "";
-  return `${pagination}${feedback ? `<span class="wallpaper-inline-notice${catalogError ? " error" : ""}" role="status">${h(feedback)}</span>` : ""}`;
+  const span=wallpaperSpanResolution(state);
+  const resolution=span?`<button type="button" class="wallpaper-retry" data-action="wallpaper-span-resolution" data-resolution="${h(span)}">${t("匹配所有屏幕","Match all screens","Под мои мониторы")} · ${h(span)}</button>`:"";
+  return `${pagination}${resolution}${feedback ? `<span class="wallpaper-inline-notice${catalogError ? " error" : ""}" role="status">${h(feedback)}</span>` : ""}`;
 }
 export function library(state) {
   const collection=wallpaperCollection(state);
@@ -267,12 +270,14 @@ export function search(state) {
   const builtins=[...modules,...widgets].filter(item=>!item.hidden);
   const matches=new Set(searchCatalog(builtins.map(localizedItem),state.query).map(item=>item.id));
   const originals=new Set(searchCatalog(builtins,state.query));
-  const result=[...searchCatalog([...local,...official],state.query),
-    ...builtins.filter(item=>originals.has(item)||matches.has(item.id))];
+  const dimensions=wallpaperResolutionQuery(state.query);
+  const result=dimensions ? [...local,...official].filter(item=>wallpaperMatchesResolution(item,dimensions)) :
+    [...searchCatalog([...local,...official],state.query),
+      ...builtins.filter(item=>originals.has(item)||matches.has(item.id))];
   const pages=Math.max(1,Math.ceil(result.length/wallpaperPageSize));
   const page=Math.min(state.wallpaperSearchPage,pages);
   const pageItems=result.slice((page-1)*wallpaperPageSize,page*wallpaperPageSize);
-  return `<div class="ExperienceRoot"><div class="MarketShell"><section class="SearchResultsLayout wallpaper-search-results"><div class="SearchResultsHead">${back()}<div class="SearchResultsSearch">${searchBox(state.query)}</div></div><div class="wallpaper-grid">${pageItems.length?pageItems.map(item=>item.source?wallpaperCard(item,item.source):card(item,state,widgets.some(widget=>widget.id===item.id))).join(""):`<div class="empty">${t("没有找到匹配的内容","No matching content found")}</div>`}</div>${wallpaperPagination(page,pages,result.length)}<p class="availability">${t("搜索范围：我的壁纸、已载入的官方目录与桌面美化模块","Search scope: My wallpapers, the loaded official library and desktop styles")}</p></section></div></div>`;
+  return `<div class="ExperienceRoot"><div class="MarketShell"><section class="SearchResultsLayout wallpaper-search-results"><div class="SearchResultsHead">${back()}<div class="SearchResultsSearch">${searchBox(state.query,true)}</div></div><div class="wallpaper-grid">${pageItems.length?pageItems.map(item=>item.source?wallpaperCard(item,item.source):card(item,state,widgets.some(widget=>widget.id===item.id))).join(""):`<div class="empty">${t("没有找到匹配的内容","No matching content found")}</div>`}</div>${wallpaperPagination(page,pages,result.length)}<p class="availability">${t("搜索范围：我的壁纸、已载入的官方目录与桌面美化模块","Search scope: My wallpapers, the loaded official library and desktop styles")}</p></section></div></div>`;
 }
 function wallpaperMetadata(item) {
   const values=[

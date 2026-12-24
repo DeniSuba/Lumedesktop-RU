@@ -1,5 +1,6 @@
 #include "platform/windows/material/acrylic_background.h"
 #include "platform/windows/control_center/control_center_window.h"
+#include "platform/windows/ui_language.h"
 #include "platform/windows/dock/dock_popup_bounds.h"
 #include "platform/windows/control_center/system_controls.h"
 #include "platform/windows/control_center/network_controls.h"
@@ -273,7 +274,7 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
     bool Prewarm(){if(!window||closing)return false;if(!haveState&&!workerGeneration)ReadState();return true;}
     void Dismiss(){POINT point{};lastDismiss=GetCursorPos(&point)&&PtInRect(&anchor,point)?GetTickCount64():0;Close();}
 
-    std::wstring T(const wchar_t* zh,const wchar_t* translated)const{return en?translated:zh;}
+    std::wstring T(const wchar_t* zh,const wchar_t* translated,const wchar_t* ru)const{return ui_language::russian.load()?ru:en?translated:zh;}
     unsigned Dpi()const{return window?GetDpiForWindow(window):GetDpiForSystem();}
     Json Group(const char* key)const{const auto found=state.find(key);return found!=state.end()&&found->is_object()?*found:Json::object();}
     bool Available(const char* key)const{return fresh&&Group(key).value("available",false);}
@@ -373,7 +374,7 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
         Panel({16,y,340,40},14,available?.06f:.04f);
         const bool muted=std::string(key)=="volume"&&Value("mute",info.value("muted",false)).get<bool>();
         Glyph(muted?"muted":glyph,28,y+10,available?1.f:.45f);
-        if(!available){Text(std::string(key)=="volume"?T(L"没有可用的音频输出",L"No audio output"):T(L"当前显示器不支持调节亮度",L"Brightness unavailable"),{62,y,280,40},12,.45f);return;}
+        if(!available){Text(std::string(key)=="volume"?T(L"没有可用的音频输出",L"No audio output",L"Нет аудиовыхода"):T(L"当前显示器不支持调节亮度",L"Brightness unavailable",L"Яркость недоступна"),{62,y,280,40},12,.45f);return;}
         const int value=std::clamp(Value(key,info.value(std::string(key)=="volume"?"volume":"level",0)).get<int>(),0,100);
         canvas->Rounded({64,y+17,225,6},3,0xffffff,.18f);canvas->Rounded({64,y+17,225*value/100.f,6},3,Accent());
         canvas->Ellipse({55+225*value/100.f,y+11,18,18},0xffffff);Text(std::to_wstring(value)+L"%",{300,y,44,40},12,.7f,false,WidgetTextAlign::Right);
@@ -381,30 +382,30 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
         if(std::string(key)=="volume")Hit({20,y+4,32,32},"mute",!muted);
     }
     void Main(){
-        Text(T(L"控制中心",L"Control center"),{16,16,96,32},15,1,true);Glyph("settings",329,22);Hit({322,16,34,32},"settings","home");
-        const auto wifi=Group("wifi");Panel({115,17,145,30},15,.08f);Text(settingsFailed?T(L"设置未能打开",L"Settings unavailable"):state.value("ethernet",false)?T(L"以太网",L"Ethernet"):Wide(wifi.value("ssid",std::string{})),{124,16,127,32},12,.8f);
+        Text(T(L"控制中心",L"Control center",L"Управление"),{16,16,132,32},15,1,true);Glyph("settings",329,22);Hit({322,16,34,32},"settings","home");
+        const auto wifi=Group("wifi");Panel({150,17,132,30},15,.08f);Text(settingsFailed?T(L"设置未能打开",L"Settings unavailable",L"Нет настроек"):state.value("ethernet",false)?T(L"以太网",L"Ethernet",L"Ethernet"):Wide(wifi.value("ssid",std::string{})),{159,16,114,32},12,.8f);
         const auto battery=Group("battery");if(battery.value("available",false))Text(std::to_wstring(battery.value("percent",0))+L"%",{269,16,50,32},12,.75f);
         const auto sub=[&](const char* key){
-            if(!fresh)return T(L"正在读取…",L"Loading…");
+            if(!fresh)return T(L"正在读取…",L"Loading…",L"Загрузка…");
             if(!Available(key)){
-                if(std::string_view(key)=="wifi"&&state.value("wifiAdapter",true))return T(L"状态未知",L"Status unknown");
-                return T(L"不可用",L"Unavailable");
+                if(std::string_view(key)=="wifi"&&state.value("wifiAdapter",true))return T(L"状态未知",L"Status unknown",L"Неизвестно");
+                return T(L"不可用",L"Unavailable",L"Недоступно");
             }
-            return On(key)?T(L"已开启",L"On"):T(L"已关闭",L"Off");
+            return On(key)?T(L"已开启",L"On",L"Вкл."):T(L"已关闭",L"Off",L"Выкл.");
         };
         Tile(16,60,"wifi",L"Wi-Fi",wifi.value("ssid",std::string{}).empty()?sub("wifi"):Wide(wifi["ssid"].get<std::string>()),true);
-        Tile(191,60,"bluetooth",T(L"蓝牙",L"Bluetooth"),sub("bluetooth"),true);
+        Tile(191,60,"bluetooth",T(L"蓝牙",L"Bluetooth",L"Bluetooth"),sub("bluetooth"),true);
         const auto reason=Group("hotspot").value("reason",std::string{});
-        const auto hotSub=Available("hotspot")?sub("hotspot"):reason=="no-network"?T(L"未连接网络",L"No network"):
-            reason=="policy"?T(L"已被策略禁用",L"Blocked by policy"):reason=="hardware"?T(L"网卡不支持",L"Unsupported adapter"):sub("hotspot");
-        Tile(16,142,"hotspot",T(L"移动热点",L"Mobile hotspot"),hotSub,false);
-        Tile(191,142,"airplane",T(L"飞行模式",L"Airplane mode"),sub("airplane"),false);
+        const auto hotSub=Available("hotspot")?sub("hotspot"):reason=="no-network"?T(L"未连接网络",L"No network",L"Нет сети"):
+            reason=="policy"?T(L"已被策略禁用",L"Blocked by policy",L"Запрещено"):reason=="hardware"?T(L"网卡不支持",L"Unsupported adapter",L"Не поддерживается"):sub("hotspot");
+        Tile(16,142,"hotspot",T(L"移动热点",L"Mobile hotspot",L"Точка доступа"),hotSub,false);
+        Tile(191,142,"airplane",T(L"飞行模式",L"Airplane mode",L"Авиарежим"),sub("airplane"),false);
         Slider(226,"volume","audio","volume");Slider(278,"brightness","brightness","sun");
         const auto audio=Group("audio"),brightness=Group("brightness");
         for(int i=0;i<2;++i){const auto& group=i?brightness:audio;const char* list=i?"displays":"outputs";const char* key=i?"display":"output";
             const auto choices=group.value(list,Json::array());std::wstring name;
             for(const auto& item:choices)if(item.value("id",std::string{})==group.value(key,std::string{}))name=Wide(item.value("name",std::string{}));
-            Button({16+i*175.f,330,165,34},name.empty()?(i?T(L"显示器",L"Display"):T(L"音频输出",L"Audio output")):name,"picker",key,!choices.empty()&&fresh);}
+            Button({16+i*175.f,330,165,34},name.empty()?(i?T(L"显示器",L"Display",L"Монитор"):T(L"音频输出",L"Audio output",L"Аудиовыход")):name,"picker",key,!choices.empty()&&fresh);}
         if(!picker.empty()){
             const auto group=Group(picker=="output"?"audio":"brightness");const auto choices=group.value(picker=="output"?"outputs":"displays",Json::array());
             const auto count=std::min<std::size_t>(choices.size(),8);pickerScroll=std::clamp(pickerScroll,0,std::max(0,static_cast<int>(choices.size())-8));const float y=326-static_cast<float>(count)*36;
@@ -414,41 +415,41 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
     }
     void Details(float height){
         const bool wifi=page=="wifi";Glyph("back",20,22);Hit({16,16,32,32},"back");
-        Text(wifi?L"Wi-Fi":T(L"蓝牙",L"Bluetooth"),{60,16,220,32},16,1,true);
+        Text(wifi?L"Wi-Fi":T(L"蓝牙",L"Bluetooth",L"Bluetooth"),{60,16,220,32},16,1,true);
         const bool on=On(page),available=Available(page.c_str());
         const bool wifiPresent=wifi&&!available&&state.value("wifiAdapter",true);
-        Button({302,20,54,26},!available?L"—":on?T(L"开",L"On"):T(L"关",L"Off"),page,!on,available);
+        Button({302,20,54,26},!available?L"—":on?T(L"开",L"On",L"Вкл."):T(L"关",L"Off",L"Выкл."),page,!on,available);
         const float footer=height-44;
         const auto rowsKey=wifi?"networks":"devices";
         const auto& list=wifi||!bluetoothWorker?state:bluetoothState;
         const bool incomplete=!wifi&&on&&list.value("bluetoothListIncomplete",false);
         const bool canRefresh=wifi||incomplete;
-        Button({16,footer,canRefresh?248.f:340.f,34},settingsFailed?T(L"设置未能打开，重试",L"Couldn't open settings. Retry"):wifi?T(L"更多 Wi-Fi 设置",L"More Wi-Fi settings"):T(L"更多蓝牙设置",L"More Bluetooth settings"),"settings",wifi?"wifi-more":"bluetooth");
-        if(canRefresh)Button({270,footer,86,34},T(L"刷新",L"Refresh"),wifi?"scan":"retry-devices",{},available||wifiPresent);
+        Button({16,footer,canRefresh?248.f:340.f,34},settingsFailed?T(L"设置未能打开，重试",L"Couldn't open settings. Retry",L"Не удалось открыть. Повторить"):wifi?T(L"更多 Wi-Fi 设置",L"More Wi-Fi settings",L"Настройки Wi-Fi"):T(L"更多蓝牙设置",L"More Bluetooth settings",L"Настройки Bluetooth"),"settings",wifi?"wifi-more":"bluetooth");
+        if(canRefresh)Button({270,footer,86,34},T(L"刷新",L"Refresh",L"Обновить"),wifi?"scan":"retry-devices",{},available||wifiPresent);
         const auto rows=list.value(rowsKey,Json::array());
         const auto wifiError=wifi?state.value("wifiListError",0u):0u;
         const int total=static_cast<int>(rows.size()),visible=std::max(1,static_cast<int>((footer-54)/48));scroll=std::clamp(scroll,0,std::max(0,total-visible));
         std::wstring message;
-        if(!fresh)message=T(L"正在读取…",L"Loading…");
-        else if(!available&&!wifiPresent)message=T(L"当前不可用",L"Unavailable");
-        else if(available&&!on)message=T(L"已关闭",L"Off");
-        else if(!list.contains(rowsKey))message=T(L"正在读取…",L"Loading…");
-        else if(wifiError==ERROR_ACCESS_DENIED)message=T(L"无法读取网络，请检查 Windows 位置权限或在设置中查看",L"Check Windows location access or view networks in Settings");
-        else if(wifiError)message=T(L"网络列表读取失败，请刷新或打开 Windows 设置",L"Couldn't read networks. Refresh or open Windows Settings.");
-        else if(rows.empty()&&incomplete)message=T(L"设备列表读取失败，请刷新",L"Couldn't read devices. Refresh to try again.");
-        else if(rows.empty())message=T(L"未找到设备或网络",L"Nothing found nearby");
+        if(!fresh)message=T(L"正在读取…",L"Loading…",L"Загрузка…");
+        else if(!available&&!wifiPresent)message=T(L"当前不可用",L"Unavailable",L"Недоступно");
+        else if(available&&!on)message=T(L"已关闭",L"Off",L"Выкл.");
+        else if(!list.contains(rowsKey))message=T(L"正在读取…",L"Loading…",L"Загрузка…");
+        else if(wifiError==ERROR_ACCESS_DENIED)message=T(L"无法读取网络，请检查 Windows 位置权限或在设置中查看",L"Check Windows location access or view networks in Settings",L"Проверьте доступ к местоположению в Windows или откройте список сетей в настройках");
+        else if(wifiError)message=T(L"网络列表读取失败，请刷新或打开 Windows 设置",L"Couldn't read networks. Refresh or open Windows Settings.",L"Не удалось прочитать список сетей. Обновите или откройте настройки Windows.");
+        else if(rows.empty()&&incomplete)message=T(L"设备列表读取失败，请刷新",L"Couldn't read devices. Refresh to try again.",L"Не удалось прочитать список устройств. Обновите.");
+        else if(rows.empty())message=T(L"未找到设备或网络",L"Nothing found nearby",L"Ничего не найдено");
         if(!message.empty()){Text(message,{16,54,340,std::max(20.f,footer-54)},13,.65f,false,WidgetTextAlign::Center);return;}
         for(int i=0;i<visible&&i+scroll<total;++i){const auto& row=rows[static_cast<std::size_t>(i+scroll)];const float y=54+i*48.f;
             const bool connected=row.value("connected",false);Panel({16,y,340,44},8,connected?.12f:.06f);
             const int signal=row.value("signal",0);Glyph(wifi?"wifi":"bluetooth",28,y+13,1,signal>=75?4:signal>=50?3:signal>=25?2:1);const auto name=row.value(wifi?"ssid":"name",std::string{});
             Text(Wide(name),{62,y+2,196,22},13,1,true);
-            std::wstring subtitle=connected?T(L"已连接",L"Connected"):wifi?(row.value("secured",false)?T(L"安全",L"Secured"):T(L"开放",L"Open network")):row.value("paired",true)?T(L"已配对 · 未连接",L"Paired · Disconnected"):T(L"未配对",L"Not paired");
+            std::wstring subtitle=connected?T(L"已连接",L"Connected",L"Подключено"):wifi?(row.value("secured",false)?T(L"安全",L"Secured",L"Защищено"):T(L"开放",L"Open network",L"Открытая сеть")):row.value("paired",true)?T(L"已配对 · 未连接",L"Paired · Disconnected",L"Сопряжено · отключено"):T(L"未配对",L"Not paired",L"Не сопряжено");
             const auto join=state.value("join",Json::object());if(wifi&&join.value("ssid",std::string{})==name){const auto status=join.value("status",std::string{});
-                if(status=="started")subtitle=T(L"正在连接…",L"Connecting…");else if(status=="failed"||status=="needs-password")subtitle=T(L"连接失败，请重试",L"Could not connect. Try again.");else if(status=="unsupported")subtitle=T(L"请在 Windows 设置中连接",L"Use Windows settings");}
-            const auto pair=list.value("pair",Json::object());if(!wifi&&pair.value("id",std::string{})==row.value("id",std::string{})&&!pair.value("success",true))subtitle=T(L"请在 Windows 设置中配对",L"Pair in Windows settings");
+                if(status=="started")subtitle=T(L"正在连接…",L"Connecting…",L"Подключение…");else if(status=="failed"||status=="needs-password")subtitle=T(L"连接失败，请重试",L"Could not connect. Try again.",L"Не удалось подключиться. Повторите.");else if(status=="unsupported")subtitle=T(L"请在 Windows 设置中连接",L"Use Windows settings",L"Подключите в настройках Windows");}
+            const auto pair=list.value("pair",Json::object());if(!wifi&&pair.value("id",std::string{})==row.value("id",std::string{})&&!pair.value("success",true))subtitle=T(L"请在 Windows 设置中配对",L"Pair in Windows settings",L"Сопрягите в настройках Windows");
             Text(subtitle,{62,y+23,202,18},11.5f,.65f);
-            if(wifi)Button({270,y+6,76,32},connected?T(L"断开",L"Disconnect"):T(L"连接",L"Connect"),connected?"disconnect":"network",row,Available("wifi"));
-            else if(row.value("canPair",false))Button({270,y+6,76,32},T(L"配对",L"Pair"),"pair",row.value("id",std::string{}));
+            if(wifi)Button({270,y+6,76,32},connected?T(L"断开",L"Disconnect",L"Отключить"):T(L"连接",L"Connect",L"Подключить"),connected?"disconnect":"network",row,Available("wifi"));
+            else if(row.value("canPair",false))Button({270,y+6,76,32},T(L"配对",L"Pair",L"Сопрячь"),"pair",row.value("id",std::string{}));
         }
     }
     void ChangePage(std::string target){
@@ -461,7 +462,7 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
         RECT client{};GetClientRect(window,&client);const float width=client.right*96.f/Dpi(),height=client.bottom*96.f/Dpi();
         if(!canvas->Begin(width,height,Dpi()))return false;
         if(look==Material::Acrylic) PaintAcrylic(*canvas,window,glass_scope::Dock,{0,0,width,height},kCornerRadius);
-        else canvas->Rounded({0,0,width,height},kCornerRadius,UseGlass()?0x000000:0x1e1e22,UseGlass()?.004f:1.f);
+        else canvas->Rounded({0,0,width,height},kCornerRadius,UseGlass()?0x000000:0x1e1e22,UseGlass()?(look==Material::Liquid?.25f:.004f):1.f);
         hits.clear();if(page.empty())Main();else Details(height);
         if(focus>=0&&static_cast<std::size_t>(focus)<hits.size()){const auto r=hits[static_cast<std::size_t>(focus)].rect;canvas->Line(r.x,r.y+r.height-2,r.x+r.width,r.y+r.height-2,0x8ea5ff,1,2);}
         WidgetBitmap bitmap;if(!canvas->Finish(bitmap))return false;lastFrame=std::move(bitmap);
@@ -510,7 +511,7 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
         if(!raw)return DefWindowProcW(hwnd,message,wp,lp);const auto self=raw->shared_from_this();
         switch(message){
         case WM_PAINT:case WM_PRINTCLIENT:{PAINTSTRUCT paint{};const auto dc=message==WM_PAINT?BeginPaint(hwnd,&paint):reinterpret_cast<HDC>(wp);RECT rect{};GetClientRect(hwnd,&rect);
-            if(self->passwordSurface){self->passwordSurface->Clear(dc,rect);self->passwordSurface->Label(dc,Wide(self->passwordSsid),{20,14,280,24},DT_LEFT,16);self->passwordSurface->Label(dc,self->T(L"输入网络安全密钥",L"Enter the network security key"),{20,45,280,24});}
+            if(self->passwordSurface){self->passwordSurface->Clear(dc,rect);self->passwordSurface->Label(dc,Wide(self->passwordSsid),{20,14,280,24},DT_LEFT,16);self->passwordSurface->Label(dc,self->T(L"输入网络安全密钥",L"Enter the network security key",L"Введите пароль сети"),{20,45,280,24});}
             if(message==WM_PAINT)EndPaint(hwnd,&paint);return 0;}
         case WM_CTLCOLOREDIT:case WM_CTLCOLORSTATIC:return self->passwordSurface?self->passwordSurface->Color(reinterpret_cast<HDC>(wp),reinterpret_cast<HWND>(lp)):0;
         case WM_DRAWITEM:if(self->passwordSurface){const auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);self->passwordSurface->Button(item,false,CLR_INVALID,item.CtlID==2?todo_ui::Surface::Appearance::Filled:todo_ui::Surface::Appearance::Plain);return TRUE;}return FALSE;
@@ -530,7 +531,7 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
         WNDCLASSEXW wc{sizeof(wc)};wc.hInstance=instance;wc.lpfnWndProc=PasswordProc;wc.lpszClassName=kPasswordClass;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
         if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){passwordSurface.reset();return;}
         RECT bounds{};GetWindowRect(window,&bounds);const auto dpi=Dpi();const int width=MulDiv(332,dpi,96),height=MulDiv(186,dpi,96);
-        passwordWindow=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_CONTROLPARENT,kPasswordClass,T(L"连接 Wi-Fi",L"Connect to Wi-Fi").c_str(),WS_POPUP|WS_CLIPCHILDREN,
+        passwordWindow=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_CONTROLPARENT,kPasswordClass,T(L"连接 Wi-Fi",L"Connect to Wi-Fi",L"Подключение к Wi-Fi").c_str(),WS_POPUP|WS_CLIPCHILDREN,
             bounds.left+(bounds.right-bounds.left-width)/2,bounds.top+MulDiv(90,dpi,96),width,height,window,nullptr,instance,this);
         if(!passwordWindow){passwordSurface.reset();return;}
         if(outside)outside->password=passwordWindow;
@@ -538,8 +539,8 @@ struct ControlCenterWindow::Impl : std::enable_shared_from_this<Impl> {
         ConfigureRoundedWindow(passwordWindow,16.f*dpi/96.f,true);
         passwordEdit=passwordSurface->Add(passwordWindow,passwordWindow,L"EDIT",L"",1,ES_PASSWORD|ES_AUTOHSCROLL);
         SendMessageW(passwordEdit,EM_SETLIMITTEXT,63,0);
-        const auto connect=passwordSurface->Add(passwordWindow,passwordWindow,L"BUTTON",T(L"连接",L"Connect").c_str(),2,BS_OWNERDRAW);
-        const auto cancel=passwordSurface->Add(passwordWindow,passwordWindow,L"BUTTON",T(L"取消",L"Cancel").c_str(),3,BS_OWNERDRAW);
+        const auto connect=passwordSurface->Add(passwordWindow,passwordWindow,L"BUTTON",T(L"连接",L"Connect",L"Подключить").c_str(),2,BS_OWNERDRAW);
+        const auto cancel=passwordSurface->Add(passwordWindow,passwordWindow,L"BUTTON",T(L"取消",L"Cancel",L"Отмена").c_str(),3,BS_OWNERDRAW);
         todo_ui::Move(passwordEdit,{20,78,292,32},dpi);todo_ui::Move(connect,{224,130,88,34},dpi);todo_ui::Move(cancel,{126,130,88,34},dpi);
         EnableWindow(window,FALSE);passwordSurface->AttachOpaque(passwordWindow,16.f);passwordSurface->Show(passwordEdit);SetForegroundWindow(passwordWindow);SetFocus(passwordEdit);
     }
@@ -658,7 +659,7 @@ bool ControlCenterWindow::Create(HINSTANCE instance,HWND owner,RECT anchor,Mater
     WNDCLASSEXW wc{sizeof(wc)};wc.hInstance=instance;wc.lpfnWndProc=Impl::Proc;wc.lpszClassName=kClass;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     state->openSettings=openSettings_;
     if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
-    const auto window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_LAYERED,kClass,english?L"Lume control center":L"Lume 控制中心",WS_POPUP,0,0,1,1,owner,nullptr,instance,state.get());
+    const auto window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_TOPMOST|WS_EX_LAYERED,kClass,ui_language::russian.load()?L"Lume — управление":english?L"Lume control center":L"Lume 控制中心",WS_POPUP,0,0,1,1,owner,nullptr,instance,state.get());
     if(!window)return false;impl_=state;window_layer::Register(window,window_layer::Kind::ExplicitTool,owner);
     ConfigureRoundedWindow(window,kCornerRadius*state->Dpi()/96.f,true);
     return !show||state->Show();

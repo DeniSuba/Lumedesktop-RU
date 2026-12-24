@@ -1,3 +1,4 @@
+#include "platform/windows/ui_language.h"
 #include <winsock2.h>
 #include <iptypes.h>
 #include "apps/shell/dock_session.h"
@@ -113,7 +114,7 @@ std::vector<std::string> Choose(HWND owner, bool folders) {
     dialog->GetOptions(&options);
     options |= FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT | FOS_PATHMUSTEXIST | (folders ? FOS_PICKFOLDERS : FOS_FILEMUSTEXIST);
     dialog->SetOptions(options);
-    dialog->SetTitle(folders ? L"添加文件夹到启动台" : L"添加文件到启动台");
+    dialog->SetTitle(folders ? platform::windows::ui_language::Text(L"添加文件夹到启动台",L"Добавить папку в меню приложений") : platform::windows::ui_language::Text(L"添加文件到启动台",L"Добавить файл в меню приложений"));
     IShellItemArray* results = nullptr;
     if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResults(&results))) {
         DWORD count = 0;
@@ -1670,7 +1671,7 @@ struct DockSession::Impl {
         static unsigned sequence = 0;
         const std::string id = "c" + std::to_string(GetTickCount64()) + "_" + std::to_string(++sequence);
         auto next = prefs;
-        const auto change = dock::CreateCollection(next, id, "新建收纳");
+        const auto change = dock::CreateCollection(next, id, platform::windows::ui_language::russian.load() ? "Новая папка" : "新建收纳");
         if (change != dock::Change::Changed) { error = "limit"; Changed(false); return; }
         // A new collection is the user's current organizing target; put it at
         // the front instead of sorting its title after every existing item.
