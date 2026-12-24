@@ -55,6 +55,21 @@ CatalogResult ParseCatalog(const std::string& json) noexcept;
 // Apply only to fully validated official listings, never to the local library.
 void ApplyOfficialCatalogPolicy(std::vector<CatalogItem>& items);
 
+// A user-selected catalogue is a separate trust domain, never an official CDN
+// item. Only explicitly licensed files on the same HTTPS origin are admitted.
+struct CustomCatalogItem {
+    CatalogItem media;
+    std::string author;
+    std::string license;
+};
+struct CustomCatalogResult {
+    std::vector<CustomCatalogItem> items;
+    std::string error;
+};
+inline constexpr std::size_t kMaxCustomCatalogBytes = 2u * 1024u * 1024u;
+std::string CustomCatalogOrigin(const std::string& url) noexcept;
+CustomCatalogResult ParseCustomCatalog(const std::string& json, const std::string& manifestUrl) noexcept;
+
 struct CatalogCacheStatus {
     bool ok = false;
     bool found = false;
