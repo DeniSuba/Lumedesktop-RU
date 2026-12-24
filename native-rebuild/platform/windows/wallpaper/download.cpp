@@ -16,6 +16,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -314,7 +315,7 @@ std::string Narrow(const std::wstring& value) {
         result.data(), length, nullptr, nullptr); return result;
 }
 struct Url { std::wstring host, path; INTERNET_PORT port = 443; bool secure = true, local = false; };
-std::optional<Url> ParseUrl(const std::string& value, bool loopback) {
+std::optional<Url> ParseUrl(const std::string& value, bool loopback, const std::string& customOrigin = {}) {
     auto normalized = lume::wallpaper::NormalizeOfficialUrl(value);
     const auto input = Wide(normalized.empty() ? value : normalized);
     if (input.empty() || value.find_first_of("\\\r\n\t#") != std::string::npos) return {};
@@ -328,7 +329,10 @@ std::optional<Url> ParseUrl(const std::string& value, bool loopback) {
     if (parts.dwExtraInfoLength) url.path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
     url.port = parts.nPort; url.secure = parts.nScheme == INTERNET_SCHEME_HTTPS;
     url.local = loopback && parts.nScheme == INTERNET_SCHEME_HTTP && url.host == L"127.0.0.1";
-    if (!url.local && normalized.empty()) return {};
+    if (!customOrigin.empty()) {
+        if (!url.local && (!url.secure || url.port != 443 ||
+            lume::wallpaper::CustomCatalogOrigin(value) != customOrigin)) return {};
+    } else if (!url.local && normalized.empty()) return {};
     return url;
 }
 class Operation {
@@ -398,11 +402,12 @@ using Sink = std::function<bool(const unsigned char*, std::size_t, std::string&)
 struct ByteRange { std::uint64_t first = 0, last = 0, total = 0; };
 TransferResult Transfer(std::string urlText, const std::atomic<bool>& cancel, bool loopback,
     bool manifest, std::uint64_t limit, std::uint64_t expected, const Sink& sink,
-    std::optional<ByteRange> range = std::nullopt) {
-    auto url = ParseUrl(urlText, loopback);
+    std::optional<ByteRange> range = std::nullopt, const std::string& customOrigin = {},
+    const std::string& customMime = {}) {
+    auto url = ParseUrl(urlText, loopback, customOrigin);
     if (!url) return {false, false, 0, 0, "WALLPAPER_DOWNLOAD_URL_INVALID"};
     Internet session(WinHttpOpen(L"Lume/1.1.7 (Windows wallpaper)",
-        url->local ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        url->local || !customOrigin.empty() ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
     if (!session.value) return {false, true, 0, 0, "WALLPAPER_HTTP_SESSION"};
     WinHttpSetTimeouts(session.value, 15000, 15000, 15000, 15000);
@@ -414,6 +419,7 @@ TransferResult Transfer(std::string urlText, const std::atomic<bool>& cancel, bo
         if (!operation.Get() || !operation.Attach()) return {false, true, 0, 0, "WALLPAPER_HTTP_REQUEST"};
         DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         DWORD disabled = WINHTTP_DISABLE_COOKIES; DWORD auth = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
+        if (!customOrigin.empty()) disabled |= WINHTTP_DISABLE_AUTHENTICATION;
         if (!WinHttpSetOption(operation.Get(), WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy)) ||
             !WinHttpSetOption(operation.Get(), WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)) ||
             !WinHttpSetOption(operation.Get(), WINHTTP_OPTION_AUTOLOGON_POLICY, &auth, sizeof(auth)))
@@ -425,7 +431,7 @@ TransferResult Transfer(std::string urlText, const std::atomic<bool>& cancel, bo
         // failure too late. Keep decompression only for the loopback fixture
         // that exercises the decoder in unit tests.
         DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
-        const bool decoded = manifest && loopback && WinHttpSetOption(operation.Get(), WINHTTP_OPTION_DECOMPRESSION,
+        const bool decoded = manifest && loopback && customOrigin.empty() && WinHttpSetOption(operation.Get(), WINHTTP_OPTION_DECOMPRESSION,
             &decompression, sizeof(decompression));
         std::wstring requestHeaders = decoded ? L"" : L"Accept-Encoding: identity\r\n";
         if (range)
@@ -445,6 +451,7 @@ TransferResult Transfer(std::string urlText, const std::atomic<bool>& cancel, bo
             WINHTTP_HEADER_NAME_BY_INDEX, &status, &bytes, WINHTTP_NO_HEADER_INDEX))
             return {false, false, 0, 0, "WALLPAPER_HTTP_STATUS"};
         if (status == 301 || status == 302 || status == 307 || status == 308) {
+            if (!customOrigin.empty()) return {false, false, status, 0, "WALLPAPER_HTTP_REDIRECT"};
             auto location = Header(operation.Get(), WINHTTP_QUERY_LOCATION);
             if (!location.empty() && location.front() == '/' && location.rfind("//", 0) != 0)
                 location = (url->secure ? "https://" : "http://") + Narrow(url->host) +
@@ -468,7 +475,7 @@ TransferResult Transfer(std::string urlText, const std::atomic<bool>& cancel, bo
         auto type = Header(operation.Get(), WINHTTP_QUERY_CONTENT_TYPE);
         std::transform(type.begin(), type.end(), type.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
         type = type.substr(0, type.find(';'));
-        if ((manifest && type != "application/json") || (!manifest &&
+        if ((!customMime.empty() && type != customMime) || (manifest && type != "application/json") || (!manifest &&
             type.rfind("image/", 0) != 0 && type.rfind("video/", 0) != 0 && type != "application/octet-stream"))
             return {false, false, status, 0, "WALLPAPER_CONTENT_TYPE_INVALID"};
         auto encoding = Header(operation.Get(), WINHTTP_QUERY_CONTENT_ENCODING);
@@ -771,6 +778,112 @@ lume::wallpaper::CatalogResult FetchCatalog(const std::atomic<bool>& cancel, con
         }
         return combined;
     } catch (...) { return {{}, "WALLPAPER_CATALOG_FETCH"}; }
+}
+
+lume::wallpaper::CustomCatalogResult FetchCustomCatalog(const std::string& manifestUrl,
+    const std::atomic<bool>& cancel, const std::string& fixtureUrl) noexcept {
+    try {
+        const auto origin = lume::wallpaper::CustomCatalogOrigin(manifestUrl);
+        if (origin.empty() || manifestUrl.size() < 5 || manifestUrl.substr(manifestUrl.size()-5) != ".json")
+            return {{}, "CUSTOM_CATALOG_URL"};
+        if (!fixtureUrl.empty()) {
+            const auto fixture = ParseUrl(fixtureUrl, true, origin);
+            if (!fixture || !fixture->local) return {{}, "CUSTOM_CATALOG_URL"};
+        }
+        if (cancel.load()) return {{}, "WALLPAPER_CANCELLED"};
+        std::string body;
+        const auto result = Transfer(fixtureUrl.empty() ? manifestUrl : fixtureUrl, cancel, !fixtureUrl.empty(),
+            true, lume::wallpaper::kMaxCustomCatalogBytes, 0,
+            [&](const unsigned char* data, std::size_t count, std::string&) {
+                body.append(reinterpret_cast<const char*>(data), count); return true;
+            }, std::nullopt, origin, "application/json");
+        if (!result.ok) return {{}, cancel.load() ? "WALLPAPER_CANCELLED" : result.error};
+        return lume::wallpaper::ParseCustomCatalog(body, manifestUrl);
+    } catch (...) { return {{}, "CUSTOM_CATALOG_FETCH"}; }
+}
+
+namespace {
+std::string CustomMime(const std::string& ext) {
+    if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+    if (ext == ".png") return "image/png";
+    if (ext == ".webp") return "image/webp";
+    if (ext == ".mp4") return "video/mp4";
+    if (ext == ".webm") return "video/webm";
+    return {};
+}
+bool CustomMagic(const std::string& ext, const std::vector<unsigned char>& b) {
+    if (ext == ".jpg" || ext == ".jpeg") return b.size() >= 3 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff;
+    if (ext == ".png") {
+        constexpr unsigned char prefix[] = {0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a};
+        return b.size() >= sizeof(prefix) && std::equal(std::begin(prefix), std::end(prefix), b.begin());
+    }
+    if (ext == ".webp") return b.size() >= 12 && std::memcmp(b.data(), "RIFF", 4) == 0 && std::memcmp(b.data()+8, "WEBP", 4) == 0;
+    if (ext == ".mp4") return b.size() >= 12 && std::memcmp(b.data()+4, "ftyp", 4) == 0;
+    if (ext == ".webm") return b.size() >= 4 && b[0] == 0x1a && b[1] == 0x45 && b[2] == 0xdf && b[3] == 0xa3;
+    return false;
+}
+}
+DownloadResult DownloadCustomMedia(const std::string& manifestUrl,
+    const lume::wallpaper::CustomCatalogItem& entry, const std::string& privateDirectory,
+    const std::atomic<bool>& cancel, const std::string& fixtureUrl) noexcept {
+    fs::path path;
+    bool keep = false, created = false;
+    struct Cleanup {
+        fs::path& path; bool& keep; bool& created;
+        ~Cleanup() { if (created && !keep) { std::error_code ignored; fs::remove(path, ignored); } }
+    } cleanup{path, keep, created};
+    try {
+        const auto& item = entry.media;
+        const auto origin = lume::wallpaper::CustomCatalogOrigin(manifestUrl);
+        const auto ext = lume::wallpaper::MediaExtension(item);
+        const auto mime = CustomMime(ext);
+        if (origin.empty() || lume::wallpaper::CustomCatalogOrigin(item.mediaUrl) != origin || mime.empty())
+            return {false, false, {}, "CUSTOM_CATALOG_URL", 0};
+        if (!fixtureUrl.empty()) {
+            const auto fixture = ParseUrl(fixtureUrl, true, origin);
+            if (!fixture || !fixture->local) return {false, false, {}, "CUSTOM_CATALOG_URL", 0};
+        }
+        if (!lume::wallpaper::IsSafeWallpaperId(item.id) || !item.sizeBytes || item.sizeBytes > lume::wallpaper::kMaxWallpaperBytes ||
+            item.sha256.size() != 64 || !std::all_of(item.sha256.begin(), item.sha256.end(), [](unsigned char ch) {
+                return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            })) return {false, false, {}, "CUSTOM_CATALOG_METADATA", 0};
+        if (cancel.load()) return {false, true, {}, "WALLPAPER_CANCELLED", 0};
+        const auto directory = fs::u8path(privateDirectory);
+        if (!directory.is_absolute() || !fs::is_directory(directory)) return {false, false, {}, "CUSTOM_DOWNLOAD_PATH", 0};
+        for (auto current = directory; !current.empty();) {
+            const auto attr = GetFileAttributesW(current.c_str());
+            if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT))
+                return {false, false, {}, "CUSTOM_DOWNLOAD_PATH", 0};
+            const auto parent = current.parent_path(); if (parent == current) break; current = parent;
+        }
+        path = directory / ("custom-source-" + Unique() + ext);
+        File output;
+        output.value = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+            FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (output.value == INVALID_HANDLE_VALUE) return {false, false, {}, "CUSTOM_DOWNLOAD_PATH", 0};
+        created = true;
+        Digest digest;
+        std::vector<unsigned char> prefix;
+        const auto result = Transfer(fixtureUrl.empty() ? item.mediaUrl : fixtureUrl, cancel, !fixtureUrl.empty(),
+            false, item.sizeBytes, item.sizeBytes,
+            [&](const unsigned char* data, std::size_t count, std::string& error) {
+                const auto take = std::min<std::size_t>(16-prefix.size(), count);
+                prefix.insert(prefix.end(), data, data+take);
+                if (!digest.Add(data, count) || !WriteAll(output.value, data, count)) {
+                    error = "CUSTOM_DOWNLOAD_WRITE"; return false;
+                }
+                return true;
+            }, std::nullopt, origin, mime);
+        if (!result.ok) return {false, cancel.load(), {}, cancel.load() ? "WALLPAPER_CANCELLED" : result.error, result.received};
+        if (digest.Finish() != item.sha256) return {false, false, {}, "WALLPAPER_SHA256_MISMATCH", result.received};
+        if (!CustomMagic(ext, prefix)) return {false, false, {}, "CUSTOM_DOWNLOAD_FORMAT", result.received};
+        if (!FlushFileBuffers(output.value)) return {false, false, {}, "CUSTOM_DOWNLOAD_WRITE", result.received};
+        output.Close();
+        if (cancel.load()) return {false, true, {}, "WALLPAPER_CANCELLED", result.received};
+        auto verifiedPath = path.u8string();
+        keep = true;
+        return {true, false, std::move(verifiedPath), {}, result.received};
+    } catch (...) { return {false, cancel.load(), {}, "CUSTOM_DOWNLOAD_FAILED", 0}; }
 }
 
 DownloadResult Download(const lume::wallpaper::CatalogItem& item, const std::string& destination,
