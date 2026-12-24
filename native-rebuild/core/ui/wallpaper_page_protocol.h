@@ -8,7 +8,7 @@ namespace lume::ui {
 enum class WallpaperAction {
     Snapshot, Refresh, Import, StopAll, Download, Cancel, Remove, Apply,
     Pause, Resume, Stop, Fit, Volume, PauseFullscreen, Preview, EndPreview, Like, ApplyAll, Stats, EndStats,
-    RefreshVideos, CancelDownload
+    RefreshVideos, CancelDownload, SourceAdd, SourceRemove, SourceEnable, SourceRefresh, SourceImport, ImportFolder
 };
 struct WallpaperPageCommand {
     WallpaperAction action = WallpaperAction::Snapshot;
@@ -16,6 +16,7 @@ struct WallpaperPageCommand {
     std::uint64_t display = 0;
     int volume = 0;
     bool flag = false;
+    std::string sourceName, sourceUrl, itemId;
 };
 bool ValidWallpaperId(std::string_view id) noexcept;
 std::optional<WallpaperPageCommand> ParseWallpaperPageJson(std::wstring_view json) noexcept;
