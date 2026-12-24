@@ -9,6 +9,7 @@
 #include <windows.h>
 #endif
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -248,11 +249,18 @@ std::string CustomCatalogOrigin(const std::string& url) noexcept {
     } catch (...) { return {}; }
 }
 
+bool ValidCustomManifestUrl(const std::string& url) noexcept {
+    return url.size() >= 5 && url.compare(url.size()-5, 5, ".json") == 0 && !CustomCatalogOrigin(url).empty();
+}
+bool ValidCustomSourceName(const std::string& name) noexcept {
+    return !name.empty() && name.size() <= 128 && name.find_first_not_of(' ') != std::string::npos &&
+        std::none_of(name.begin(), name.end(), [](unsigned char ch) { return ch < 32 || ch == 127; });
+}
+
 CustomCatalogResult ParseCustomCatalog(const std::string& json, const std::string& manifestUrl) noexcept {
     try {
         const auto origin = CustomCatalogOrigin(manifestUrl);
-        if (origin.empty() || manifestUrl.substr(manifestUrl.find_last_of('.') + 1) != "json")
-            return {{}, "CUSTOM_CATALOG_URL"};
+        if (!ValidCustomManifestUrl(manifestUrl)) return {{}, "CUSTOM_CATALOG_URL"};
         if (json.empty() || json.size() > kMaxCustomCatalogBytes) return {{}, "CUSTOM_CATALOG_SIZE"};
         auto root = Json::parse(json, [](int depth, Json::parse_event_t, Json&) {
             if (depth > 8) throw std::invalid_argument("custom catalog depth");
@@ -295,6 +303,64 @@ CustomCatalogResult ParseCustomCatalog(const std::string& json, const std::strin
         }
         return result;
     } catch (...) { return {{}, "CUSTOM_CATALOG_INVALID"}; }
+}
+
+namespace {
+constexpr std::size_t kMaxCustomSourceSettings = 65536;
+bool ValidSources(const std::vector<CustomSource>& sources) {
+    if (sources.size() > kMaxCustomSources) return false;
+    std::set<std::string> ids, urls;
+    for (const auto& source : sources) {
+        if (!IsSafeWallpaperId(source.id) || !ids.insert(Lower(source.id)).second ||
+            !ValidCustomSourceName(source.name) || !ValidCustomManifestUrl(source.url)) return false;
+        const auto canonical = CustomCatalogOrigin(source.url) + source.url.substr(source.url.find('/', 8));
+        if (!urls.insert(canonical).second) return false;
+    }
+    return true;
+}
+bool DecodeSources(const std::string& text, std::vector<CustomSource>& out) {
+    if (text.empty() || text.size() > kMaxCustomSourceSettings) return false;
+    std::array<std::set<std::string>, 6> keys;
+    const auto json = Json::parse(text, [&](int depth, Json::parse_event_t event, Json& value) {
+        if (depth < 0 || depth >= static_cast<int>(keys.size())) throw std::invalid_argument("source settings depth");
+        if (event == Json::parse_event_t::object_start) keys[static_cast<std::size_t>(depth)].clear();
+        if (event == Json::parse_event_t::key && !keys[static_cast<std::size_t>(depth-1)].insert(value.get<std::string>()).second)
+            throw std::invalid_argument("duplicate source settings key");
+        return true;
+    });
+    if (!json.is_object() || json.size() != 2 || !json.contains("version") || !json["version"].is_number_integer() ||
+        json["version"] != 1 || !json.contains("sources") || !json["sources"].is_array() ||
+        json["sources"].size() > kMaxCustomSources) return false;
+    std::vector<CustomSource> parsed;
+    for (const auto& record : json["sources"]) {
+        if (!record.is_object() || record.size() != 4 || !record.contains("enabled") || !record["enabled"].is_boolean()) return false;
+        parsed.push_back({Text(record, "id", 96), Text(record, "name", 128), Text(record, "url", 2048), record["enabled"].get<bool>()});
+    }
+    if (!ValidSources(parsed)) return false;
+    out = std::move(parsed); return true;
+}
+}
+bool CustomSourceStore::Load(const std::string& path, std::vector<CustomSource>& out) const noexcept {
+    try {
+        if (path.empty()) return false;
+        if (!files_.Exists(path)) { out.clear(); return true; }
+        std::string text;
+        return files_.ReadBounded(path, kMaxCustomSourceSettings, text) && DecodeSources(text, out);
+    } catch (...) { return false; }
+}
+bool CustomSourceStore::Save(const std::string& path, const std::vector<CustomSource>& sources) noexcept {
+    try {
+        std::vector<CustomSource> previous;
+        if (!ValidSources(sources) || !Load(path, previous)) return false;
+        Json rows = Json::array();
+        for (const auto& source : sources) rows.push_back({{"id", source.id}, {"name", source.name}, {"url", source.url}, {"enabled", source.enabled}});
+        const auto text = Json{{"version", 1}, {"sources", rows}}.dump();
+        const auto staged = path + ".tmp";
+        if (text.size() > kMaxCustomSourceSettings || !files_.Write(staged, text) || !files_.Rename(staged, path)) {
+            files_.Remove(staged); return false;
+        }
+        return true;
+    } catch (...) { return false; }
 }
 
 void ApplyOfficialCatalogPolicy(std::vector<CatalogItem>& items) {
