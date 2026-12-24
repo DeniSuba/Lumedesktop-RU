@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Russian UI tests
-        working-directory: native-rebuild
+        working-directory: native-rebuild/ui
         shell: pwsh
         run: node --test --test-name-pattern=Russian tests/localization.test.js tests/settings-account-bridge.test.js
       - name: Build Windows release and test localization settings
